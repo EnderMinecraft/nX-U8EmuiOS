@@ -4252,12 +4252,15 @@ static UIColor* CasioKeycapColor(BOOL pressed) {
 
 @implementation CasioKeyboardBar {
 	NSUInteger _generation;
+	UIImpactFeedbackGenerator* _haptic;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
 	self = [super initWithFrame:frame];
 	if (!self) return nil;
 
+	_haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+	[_haptic prepare];
 	self.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
 	UIVisualEffectView* blur = [[UIVisualEffectView alloc]
@@ -4316,6 +4319,7 @@ static UIColor* CasioKeycapColor(BOOL pressed) {
 	b.layer.shadowRadius = 0.0;
 	b.tag = action;
 	b.accessibilityLabel = label;
+	[b addTarget:self action:@selector(onKeyTouchDown:) forControlEvents:UIControlEventTouchDown];
 	[b addTarget:self action:@selector(onKey:) forControlEvents:UIControlEventTouchUpInside];
 	[b.widthAnchor constraintEqualToConstant:width].active = YES;
 	return b;
@@ -4325,7 +4329,13 @@ static UIColor* CasioKeycapColor(BOOL pressed) {
 	return [self keyWithSymbol:@"doc.on.clipboard" label:@"Paste" action:2 width:42.0];
 }
 
+- (void)onKeyTouchDown:(UIButton*)sender {
+	[_haptic prepare];
+}
+
 - (void)onKey:(UIButton*)sender {
+	[_haptic impactOccurred];
+	[_haptic prepare];
 	g_keyboardToolbarAction.store(static_cast<int>(sender.tag), std::memory_order_release);
 }
 
