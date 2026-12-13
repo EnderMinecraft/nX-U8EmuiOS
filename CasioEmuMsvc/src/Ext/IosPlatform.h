@@ -44,6 +44,13 @@ namespace casioemu::ios {
 	void UpdateIpadStudioSplitOverlay(bool studioActive);
 	void RefreshIpadQuickPill();
 
+	// Keyboard accessory toolbar (Copy / Paste / Done / arrows) shown above the
+	// software keyboard while ImGui owns text input. Safe to call more than once.
+	void InstallKeyboardAccessoryToolbar();
+	// Returns and clears the last toolbar action:
+	// 0=none, 1=copy, 2=paste, 3=done, 4=left, 5=up, 6=down, 7=right
+	int ConsumeKeyboardToolbarAction();
+
 	struct NativeOnlineModel {
 		std::string id;
 		std::string name;

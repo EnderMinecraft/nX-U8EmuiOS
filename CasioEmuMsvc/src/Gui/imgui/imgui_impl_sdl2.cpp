@@ -91,6 +91,10 @@
 #include <SDL_syswm.h>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include "imgui_internal.h"             // ClearActiveID()
+#include "../../Ext/IosPlatform.h"      // keyboard accessory toolbar
+#endif
 #endif
 
 #if SDL_VERSION_ATLEAST(2,0,4) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IOS) && !defined(__amigaos4__)
@@ -114,6 +118,8 @@ struct ImGui_ImplSDL2_Data
     char*           ClipboardTextData;
     bool            MouseCanUseGlobalState;
     int             ImeStopPendingFrames;
+    ImGuiKey        PendingToolbarKeyRelease;   // iOS keyboard toolbar: key to release next frame
+    bool            PendingToolbarModRelease;   // ...and whether the shortcut modifier is held with it
 
     ImGui_ImplSDL2_Data()   { memset((void*)this, 0, sizeof(*this)); }
 };
@@ -403,6 +409,9 @@ static bool ImGui_ImplSDL2_Init(SDL_Window* window, SDL_Renderer* renderer)
     io.GetClipboardTextFn = ImGui_ImplSDL2_GetClipboardText;
     io.ClipboardUserData = nullptr;
     io.PlatformSetImeDataFn = ImGui_ImplSDL2_SetPlatformImeData;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    casioemu::ios::InstallKeyboardAccessoryToolbar();
+#endif
 
     // Load mouse cursors
     bd->MouseCursors[ImGuiMouseCursor_Arrow] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
@@ -612,6 +621,52 @@ static void ImGui_ImplSDL2_UpdateGamepads()
     #undef MAP_ANALOG
 }
 
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+// Turn keyboard toolbar taps into ImGui key events. Each key is held for one
+// frame and released on the next, so no modifier can get stuck.
+static void ImGui_ImplSDL2_ProcessKeyboardToolbar(ImGui_ImplSDL2_Data* bd)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    // With ConfigMacOSXBehaviors (default on Apple), AddKeyEvent() swaps Ctrl and Super.
+    // Submit Super in that case so that ImGui ends up seeing io.KeyCtrl.
+    const ImGuiKey shortcut_mod = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+
+    if (bd->PendingToolbarKeyRelease != ImGuiKey_None)
+    {
+        io.AddKeyEvent(bd->PendingToolbarKeyRelease, false);
+        if (bd->PendingToolbarModRelease)
+            io.AddKeyEvent(shortcut_mod, false);
+        bd->PendingToolbarKeyRelease = ImGuiKey_None;
+        bd->PendingToolbarModRelease = false;
+    }
+
+    ImGuiKey key = ImGuiKey_None;
+    bool with_mod = false;
+    switch (casioemu::ios::ConsumeKeyboardToolbarAction())
+    {
+        case 1: key = ImGuiKey_C; with_mod = true; break;
+        case 2: key = ImGuiKey_V; with_mod = true; break;
+        case 3:
+            ImGui::ClearActiveID();
+            bd->ImeStopPendingFrames = 0;
+            SDL_StopTextInput();
+            break;
+        case 4: key = ImGuiKey_LeftArrow; break;
+        case 5: key = ImGuiKey_UpArrow; break;
+        case 6: key = ImGuiKey_DownArrow; break;
+        case 7: key = ImGuiKey_RightArrow; break;
+        default: break;
+    }
+    if (key == ImGuiKey_None)
+        return;
+    if (with_mod)
+        io.AddKeyEvent(shortcut_mod, true);
+    io.AddKeyEvent(key, true);
+    bd->PendingToolbarKeyRelease = key;
+    bd->PendingToolbarModRelease = with_mod;
+}
+#endif
+
 void ImGui_ImplSDL2_NewFrame()
 {
     ImGui_ImplSDL2_Data* bd = ImGui_ImplSDL2_GetBackendData();
@@ -655,6 +710,8 @@ void ImGui_ImplSDL2_NewFrame()
     ImGui_ImplSDL2_UpdateGamepads();
 
 #if defined(__APPLE__) && TARGET_OS_IPHONE
+    ImGui_ImplSDL2_ProcessKeyboardToolbar(bd);
+
     if (bd->ImeStopPendingFrames > 0)
     {
         if (io.WantTextInput)

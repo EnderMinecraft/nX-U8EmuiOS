@@ -13,6 +13,7 @@
 #import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
+#include <SDL_clipboard.h>
 #include <atomic>
 #include <cmath>
 #include <mutex>
@@ -4206,6 +4207,249 @@ void HideNativeModelBrowser(bool withSlideTransition) {
 			}
 		});
 	}
+}
+
+} // namespace casioemu::ios
+
+// ---------------------------------------------------------------------------
+// Keyboard accessory toolbar
+//
+// A plain UIView added to the key window and positioned from the keyboard frame
+// notifications. SDL2 owns the first responder, so inputAccessoryView is not used.
+// Buttons only record an action; the ImGui SDL2 backend consumes it each frame.
+// ---------------------------------------------------------------------------
+
+static std::atomic<int> g_keyboardToolbarAction{0};
+static const CGFloat kCasioKbBarHeight = 46.0;
+
+static UIColor* CasioKeycapColor(BOOL pressed) {
+	return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* tc) {
+		if (tc.userInterfaceStyle == UIUserInterfaceStyleDark) {
+			return [UIColor colorWithWhite:1.0 alpha:(pressed ? 0.16 : 0.30)];
+		}
+		return pressed ? [UIColor colorWithRed:0.68 green:0.70 blue:0.74 alpha:1.0] : [UIColor whiteColor];
+	}];
+}
+
+@interface CasioKeycapButton : UIButton
+@end
+
+@implementation CasioKeycapButton
+- (void)setHighlighted:(BOOL)highlighted {
+	[super setHighlighted:highlighted];
+	self.backgroundColor = CasioKeycapColor(highlighted);
+}
+@end
+
+@interface CasioKeyboardBar : UIView
+@end
+
+@implementation CasioKeyboardBar {
+	NSUInteger _generation;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+	self = [super initWithFrame:frame];
+	if (!self) return nil;
+
+	self.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+	UIVisualEffectView* blur = [[UIVisualEffectView alloc]
+	    initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
+	blur.frame = self.bounds;
+	blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+	[self addSubview:blur];
+	UIView* content = blur.contentView;
+
+	UIButton* copyBtn = [self keyWithSymbol:@"doc.on.doc" label:@"Copy" action:1 width:42.0];
+	UIButton* doneBtn = [self keyWithSymbol:@"keyboard.chevron.compact.down" label:@"Done" action:3 width:42.0];
+	UIView* pasteView = [self makePasteView];
+
+	UIStackView* leftStack = [[UIStackView alloc] initWithArrangedSubviews:@[copyBtn, pasteView, doneBtn]];
+	leftStack.spacing = 6.0;
+
+	UIButton* leftBtn = [self keyWithSymbol:@"arrow.left" label:@"Left" action:4 width:38.0];
+	UIButton* upBtn = [self keyWithSymbol:@"arrow.up" label:@"Up" action:5 width:38.0];
+	UIButton* downBtn = [self keyWithSymbol:@"arrow.down" label:@"Down" action:6 width:38.0];
+	UIButton* rightBtn = [self keyWithSymbol:@"arrow.right" label:@"Right" action:7 width:38.0];
+	UIStackView* upDown = [[UIStackView alloc] initWithArrangedSubviews:@[upBtn, downBtn]];
+	upDown.axis = UILayoutConstraintAxisVertical;
+	upDown.distribution = UIStackViewDistributionFillEqually;
+	upDown.spacing = 2.0;
+	UIStackView* rightStack = [[UIStackView alloc] initWithArrangedSubviews:@[leftBtn, upDown, rightBtn]];
+	rightStack.spacing = 5.0;
+
+	for (UIStackView* stack in @[leftStack, rightStack]) {
+		stack.translatesAutoresizingMaskIntoConstraints = NO;
+		[content addSubview:stack];
+		[NSLayoutConstraint activateConstraints:@[
+			[stack.topAnchor constraintEqualToAnchor:content.topAnchor constant:5.0],
+			[stack.heightAnchor constraintEqualToConstant:36.0]
+		]];
+	}
+	[NSLayoutConstraint activateConstraints:@[
+		[leftStack.leadingAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.leadingAnchor constant:6.0],
+		[rightStack.trailingAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.trailingAnchor constant:-6.0],
+		[leftStack.trailingAnchor constraintLessThanOrEqualToAnchor:rightStack.leadingAnchor constant:-6.0]
+	]];
+	return self;
+}
+
+- (UIButton*)keyWithSymbol:(NSString*)symbol label:(NSString*)label action:(int)action width:(CGFloat)width {
+	CasioKeycapButton* b = [CasioKeycapButton buttonWithType:UIButtonTypeCustom];
+	const CGFloat pointSize = (action == 5 || action == 6) ? 10.0 : 16.0;
+	UIImageSymbolConfiguration* cfg = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:UIImageSymbolWeightMedium];
+	UIImage* img = [UIImage systemImageNamed:symbol withConfiguration:cfg];
+	[b setImage:[img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
+	b.tintColor = [UIColor labelColor];
+	b.backgroundColor = CasioKeycapColor(NO);
+	b.layer.cornerRadius = 5.0;
+	b.layer.shadowColor = [UIColor blackColor].CGColor;
+	b.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+	b.layer.shadowOpacity = 0.30;
+	b.layer.shadowRadius = 0.0;
+	b.tag = action;
+	b.accessibilityLabel = label;
+	[b addTarget:self action:@selector(onKey:) forControlEvents:UIControlEventTouchUpInside];
+	[b.widthAnchor constraintEqualToConstant:width].active = YES;
+	return b;
+}
+
+- (UIView*)makePasteView {
+	if (@available(iOS 16.0, *)) {
+		// UIPasteControl is a system-owned button: tapping it grants paste access
+		// without the "Allow Paste" alert that would take focus away from ImGui.
+		self.pasteConfiguration = [[UIPasteConfiguration alloc] initWithAcceptableTypeIdentifiers:@[
+			UTTypeUTF8PlainText.identifier, UTTypePlainText.identifier, UTTypeText.identifier
+		]];
+		UIPasteControlConfiguration* cfg = [[UIPasteControlConfiguration alloc] init];
+		cfg.displayMode = UIPasteControlDisplayModeIconAndLabel;
+		cfg.cornerStyle = UIButtonConfigurationCornerStyleSmall;
+		cfg.baseBackgroundColor = CasioKeycapColor(NO);
+		cfg.baseForegroundColor = [UIColor labelColor];
+		UIPasteControl* control = [[UIPasteControl alloc] initWithConfiguration:cfg];
+		control.target = self;
+		return control;
+	}
+	return [self keyWithSymbol:@"doc.on.clipboard" label:@"Paste" action:2 width:42.0];
+}
+
+- (void)onKey:(UIButton*)sender {
+	g_keyboardToolbarAction.store(static_cast<int>(sender.tag), std::memory_order_release);
+}
+
+- (BOOL)canPasteItemProviders:(NSArray<NSItemProvider*>*)itemProviders {
+	for (NSItemProvider* provider in itemProviders) {
+		if ([provider canLoadObjectOfClass:[NSString class]]) return YES;
+	}
+	return NO;
+}
+
+- (void)pasteItemProviders:(NSArray<NSItemProvider*>*)itemProviders {
+	for (NSItemProvider* provider in itemProviders) {
+		if (![provider canLoadObjectOfClass:[NSString class]]) continue;
+		[provider loadObjectOfClass:[NSString class] completionHandler:^(id<NSItemProviderReading> object, NSError* error) {
+			NSString* str = [(NSObject*)object isKindOfClass:[NSString class]] ? (NSString*)object : nil;
+			if (!str) return;
+			dispatch_async(dispatch_get_main_queue(), ^{
+				// Writing the text back makes this app the pasteboard owner, so the
+				// read ImGui does for Ctrl+V does not prompt either.
+				SDL_SetClipboardText([str UTF8String]);
+				g_keyboardToolbarAction.store(2, std::memory_order_release);
+			});
+		}];
+		return;
+	}
+}
+
+- (void)moveToKeyboardFrame:(NSNotification*)note hiding:(BOOL)hiding {
+	UIWindow* window = casioemu::ios::FindKeyUIWindow();
+	if (!window) {
+		self.hidden = YES;
+		return;
+	}
+	NSDictionary* info = note.userInfo;
+	const NSTimeInterval duration = [info[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+	const NSInteger curve = [info[UIKeyboardAnimationCurveUserInfoKey] integerValue];
+	const CGRect screenFrame = [info[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+	const CGRect kbWin = [window convertRect:screenFrame fromCoordinateSpace:window.screen.coordinateSpace];
+
+	const CGFloat visibleHeight = CGRectGetMaxY(window.bounds) - CGRectGetMinY(kbWin);
+	// A presented controller means a native screen (model browser, sheet, alert)
+	// owns the keyboard; these keys only make sense for ImGui.
+	const BOOL nativeScreen = window.rootViewController.presentedViewController != nil;
+	const BOOL show = !hiding && !nativeScreen && visibleHeight > 80.0 && CGRectGetHeight(kbWin) > 80.0;
+
+	const CGFloat width = CGRectGetWidth(window.bounds);
+	const CGRect offscreen = CGRectMake(0.0, CGRectGetMaxY(window.bounds), width, kCasioKbBarHeight);
+
+	if (self.superview != window) {
+		[self removeFromSuperview];
+		self.hidden = YES;
+		[window addSubview:self];
+	}
+	if (!show && self.hidden) return;
+
+	CGRect target = offscreen;
+	if (show) {
+		target = CGRectMake(0.0, CGRectGetMinY(kbWin) - kCasioKbBarHeight, width, kCasioKbBarHeight);
+		if (self.hidden) {
+			self.frame = offscreen;
+			[self layoutIfNeeded];
+			self.hidden = NO;
+		}
+		[window bringSubviewToFront:self];
+	}
+
+	const NSUInteger generation = ++_generation;
+	const UIViewAnimationOptions options = static_cast<UIViewAnimationOptions>(curve << 16) |
+	    UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction;
+	[UIView animateWithDuration:duration delay:0.0 options:options animations:^{
+		self.frame = target;
+		[self layoutIfNeeded];
+	} completion:^(BOOL finished) {
+		// A newer keyboard notification may have re-shown the bar meanwhile.
+		if (!show && generation == self->_generation) self.hidden = YES;
+	}];
+}
+
+@end
+
+static CasioKeyboardBar* g_keyboardBar = nil;
+
+namespace casioemu::ios {
+
+void InstallKeyboardAccessoryToolbar() {
+	static std::once_flag once;
+	std::call_once(once, []() {
+		void (^install)(void) = ^{
+			NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+			auto handle = ^(NSNotification* note, BOOL hiding) {
+				if (!g_keyboardBar) {
+					g_keyboardBar = [[CasioKeyboardBar alloc] initWithFrame:CGRectMake(0, 0, 320, kCasioKbBarHeight)];
+					g_keyboardBar.hidden = YES;
+				}
+				[g_keyboardBar moveToKeyboardFrame:note hiding:hiding];
+			};
+			[center addObserverForName:UIKeyboardWillChangeFrameNotification
+			                    object:nil
+			                     queue:[NSOperationQueue mainQueue]
+			                usingBlock:^(NSNotification* note) { handle(note, NO); }];
+			[center addObserverForName:UIKeyboardWillHideNotification
+			                    object:nil
+			                     queue:[NSOperationQueue mainQueue]
+			                usingBlock:^(NSNotification* note) { handle(note, YES); }];
+		};
+		if ([NSThread isMainThread]) {
+			install();
+		} else {
+			dispatch_async(dispatch_get_main_queue(), install);
+		}
+	});
+}
+
+int ConsumeKeyboardToolbarAction() {
+	return g_keyboardToolbarAction.exchange(0, std::memory_order_acq_rel);
 }
 
 } // namespace casioemu::ios

@@ -49,6 +49,7 @@
 #pragma once
 
 #include "imgui/imgui.h"
+#include "imgui/imgui_internal.h" // GetActiveID, SetKeyOwner
 #include <optional>
 #include <stdint.h>
 #include "Gui.h" // uint8_t, etc.
@@ -120,6 +121,7 @@ struct MemoryEditor {
 	int PreviewEndianess;
 	ImGuiDataType PreviewDataType;
 	float* ram_edit_ov = 0;
+	ImGuiID DataInputId = 0; // ID of the in-cell InputText, to tell it apart from other text inputs
 
 	MemoryEditor() {
 		// Settings
@@ -198,6 +200,142 @@ struct MemoryEditor {
 		}
 		s.WindowWidth = s.PosAsciiEnd + style.ScrollbarSize + style.WindowPadding.x * 2 + s.GlyphWidth;
 	}
+	// --- Clipboard ----------------------------------------------------------
+
+	// Copies the highlighted range if there is one, else the byte under the cursor.
+	bool CopyHexToClipboard(const ImU8* mem_data, size_t mem_size) const {
+		size_t first, last; // [first, last)
+		if (HighlightMin != (size_t)-1 && HighlightMax != (size_t)-1 && HighlightMin < HighlightMax && HighlightMin < mem_size) {
+			first = HighlightMin;
+			last = HighlightMax < mem_size ? HighlightMax : mem_size;
+		}
+		else {
+			first = DataEditingAddr != (size_t)-1 ? DataEditingAddr : DataPreviewAddr;
+			if (first >= mem_size)
+				return false;
+			last = first + 1;
+		}
+		const char* digits = OptUpperCaseHex ? "0123456789ABCDEF" : "0123456789abcdef";
+		std::string text;
+		text.reserve((last - first) * 3);
+		for (size_t addr = first; addr < last; ++addr) {
+			const ImU8 b = ReadFn ? ReadFn(mem_data, addr) : mem_data[addr];
+			if (!text.empty())
+				text += ' ';
+			text += digits[b >> 4];
+			text += digits[b & 0xF];
+		}
+		ImGui::SetClipboardText(text.c_str());
+		return true;
+	}
+
+	// Accepts "12 AB", "12,AB;CD", "0x12 0xAB", "\x12\xAB", "12ABCD".
+	// Nibbles are never paired across separators; an odd last nibble is its own byte.
+	// Returns false (nothing to write) if the text contains anything else.
+	static bool ParseHexBytes(const char* text, std::vector<ImU8>& out) {
+		out.clear();
+		if (!text)
+			return false;
+		auto nibble = [](char c) -> int {
+			if (c >= '0' && c <= '9') return c - '0';
+			if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+			if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+			return -1;
+		};
+		auto is_separator = [](char c) {
+			return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f' || c == ',' || c == ';';
+		};
+		bool token_start = true;
+		int high = -1;
+		auto end_token = [&]() {
+			if (high >= 0)
+				out.push_back((ImU8)high);
+			high = -1;
+			token_start = true;
+		};
+		for (const char* p = text; *p; ++p) {
+			if (is_separator(*p)) {
+				end_token();
+				continue;
+			}
+			if (*p == '\\' && (p[1] == 'x' || p[1] == 'X')) {
+				end_token();
+				++p;
+				continue;
+			}
+			if (token_start && *p == '0' && (p[1] == 'x' || p[1] == 'X')) {
+				++p;
+				token_start = false;
+				continue;
+			}
+			const int v = nibble(*p);
+			if (v < 0) {
+				out.clear();
+				return false;
+			}
+			token_start = false;
+			if (high < 0) {
+				high = v;
+			}
+			else {
+				out.push_back((ImU8)((high << 4) | v));
+				high = -1;
+			}
+		}
+		end_token();
+		return !out.empty();
+	}
+
+	// Writes the clipboard bytes at the cursor (truncated at the end of memory) and
+	// moves DataPreviewAddr past them. Returns the new cursor, or -1 if nothing was
+	// written. The caller decides whether to move the editing cell there too.
+	size_t PasteHexFromClipboard(ImU8* mem_data, size_t mem_size) {
+		if (ReadOnly)
+			return (size_t)-1;
+		// Resolve the target first: reading the clipboard can raise a system prompt.
+		const size_t start = DataEditingAddr != (size_t)-1 ? DataEditingAddr : DataPreviewAddr;
+		if (start >= mem_size)
+			return (size_t)-1;
+		std::vector<ImU8> bytes;
+		if (!ParseHexBytes(ImGui::GetClipboardText(), bytes))
+			return (size_t)-1;
+		const size_t count = bytes.size() < mem_size - start ? bytes.size() : mem_size - start;
+		for (size_t i = 0; i < count; ++i) {
+			if (WriteFn)
+				WriteFn(mem_data, start + i, bytes[i]);
+			else
+				mem_data[start + i] = bytes[i];
+		}
+		const size_t next = start + count < mem_size ? start + count : mem_size - 1;
+		DataPreviewAddr = next;
+		return next;
+	}
+
+	// Ctrl+C / Ctrl+V (Cmd on Apple). Must run before the in-cell InputText is
+	// submitted, so the key can be claimed and the InputText does not also act on it.
+	void HandleClipboardShortcuts(ImU8* mem_data, size_t mem_size, size_t& data_editing_addr_next) {
+		if (!ImGui::GetIO().KeyCtrl)
+			return;
+		const bool copy = ImGui::IsKeyPressed(ImGuiKey_C, false);
+		const bool paste = ImGui::IsKeyPressed(ImGuiKey_V, false);
+		if (!copy && !paste)
+			return;
+		// Only the focused editor reacts, and never while another text field is in use.
+		if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows))
+			return;
+		if (ImGui::GetIO().WantTextInput && ImGui::GetActiveID() != DataInputId)
+			return;
+		ImGui::SetKeyOwner(copy ? ImGuiKey_C : ImGuiKey_V, ImGui::GetID("##hexclipboard"), ImGuiInputFlags_LockThisFrame);
+		if (copy) {
+			CopyHexToClipboard(mem_data, mem_size);
+		}
+		else {
+			const size_t next = PasteHexFromClipboard(mem_data, mem_size);
+			if (next != (size_t)-1 && DataEditingAddr != (size_t)-1)
+				data_editing_addr_next = next;
+		}
+	}
+
 	void DrawContents(void* mem_data_void, size_t mem_size, size_t base_display_addr = 0x0000) {
 		if (Cols < 1)
 			Cols = 1;
@@ -212,7 +350,7 @@ struct MemoryEditor {
 		const float height_separator = style.ItemSpacing.y + style.ItemInnerSpacing.y;
 		float footer_height = OptFooterExtraHeight;
 		if (OptShowOptions)
-			footer_height += height_separator + ImGui::GetFrameHeightWithSpacing() * 1;
+			footer_height += height_separator + ImGui::GetFrameHeightWithSpacing() * 2; // options + copy/paste
 		if (OptShowDataPreview)
 			footer_height += height_separator + ImGui::GetFrameHeightWithSpacing() * 1 + ImGui::GetTextLineHeightWithSpacing() * 3;
 		ImGui::BeginChild("##scrolling", ImVec2(0, -footer_height), false, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav);
@@ -251,6 +389,7 @@ struct MemoryEditor {
 				data_editing_addr_next = DataEditingAddr + 1;
 			}
 		}
+		HandleClipboardShortcuts(mem_data, mem_size, data_editing_addr_next);
 
 		// Draw vertical separator
 		ImVec2 window_pos = ImGui::GetWindowPos();
@@ -332,6 +471,7 @@ struct MemoryEditor {
 							data_write = data_next = true;
 						else if (!DataEditingTakeFocus && !ImGui::IsItemActive())
 							DataEditingAddr = data_editing_addr_next = (size_t)-1;
+						DataInputId = ImGui::GetItemID();
 						DataEditingTakeFocus = false;
 						if (user_data.CursorPos >= 2)
 							data_write = data_next = true;
@@ -511,7 +651,7 @@ struct MemoryEditor {
 		const float height_separator = style.ItemSpacing.y;
 		float footer_height = OptFooterExtraHeight;
 		if (OptShowOptions)
-			footer_height += height_separator + ImGui::GetFrameHeightWithSpacing() * 1;
+			footer_height += height_separator + ImGui::GetFrameHeightWithSpacing() * 2; // options + copy/paste
 		if (OptShowDataPreview)
 			footer_height += height_separator + ImGui::GetFrameHeightWithSpacing() * 1 + ImGui::GetTextLineHeightWithSpacing() * 3;
 		if (SpanDescription.has_value())
@@ -552,6 +692,7 @@ struct MemoryEditor {
 				data_editing_addr_next = DataEditingAddr + 1;
 			}
 		}
+		HandleClipboardShortcuts(mem_data, mem_size, data_editing_addr_next);
 
 		// Draw vertical separator
 		ImVec2 window_pos = ImGui::GetWindowPos();
@@ -682,6 +823,7 @@ struct MemoryEditor {
 							data_write = data_next = true;
 						else if (!DataEditingTakeFocus && !ImGui::IsItemActive())
 							DataEditingAddr = data_editing_addr_next = (size_t)-1;
+						DataInputId = ImGui::GetItemID();
 						if (DataEditingTakeFocus)
 							ImGui::SetKeyboardFocusHere(-1);
 						DataEditingTakeFocus = false;
@@ -800,9 +942,21 @@ struct MemoryEditor {
 		ImGui::Text("%s", desc_string.c_str());
 	}
 	void DrawOptionsLine(const Sizes& s, void* mem_data, size_t mem_size, size_t base_display_addr) {
-		IM_UNUSED(mem_data);
 		ImGuiStyle& style = ImGui::GetStyle();
 		const char* format_range = OptUpperCaseHex ? "%s %0*" _PRISizeT "X..%0*" _PRISizeT "X" : "%s %0*" _PRISizeT "x..%0*" _PRISizeT "x";
+
+		if (ImGui::Button("Copy##hexcopy"))
+			CopyHexToClipboard((const ImU8*)mem_data, mem_size);
+		ImGui::SameLine();
+		ImGui::BeginDisabled(ReadOnly);
+		if (ImGui::Button("Paste##hexpaste")) {
+			const size_t next = PasteHexFromClipboard((ImU8*)mem_data, mem_size);
+			if (next != (size_t)-1 && DataEditingAddr != (size_t)-1) {
+				DataEditingAddr = next;
+				DataEditingTakeFocus = true;
+			}
+		}
+		ImGui::EndDisabled();
 
 		// Options menu
 		if (ImGui::Button("HexEditor.Options"_lc))
