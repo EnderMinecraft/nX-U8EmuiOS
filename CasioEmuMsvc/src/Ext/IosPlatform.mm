@@ -14,6 +14,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #include <SDL_clipboard.h>
+#include <SDL_keyboard.h>
 #include <atomic>
 #include <cmath>
 #include <mutex>
@@ -173,6 +174,7 @@ void ShareFile(const std::string& path) {
 
 
 static UIWindow* FindKeyUIWindow();
+static void DismissIosKeyboard();
 static void SetUseIpadUi(bool enabled);
 
 bool IsSystemDarkMode() {
@@ -740,6 +742,7 @@ static NSString* LocalizedSheetString(
 			casioemu::ios::g_toolCallbacks.closeAllTools();
 			[tableView reloadData];
 		} else if (indexPath.row == 1 && casioemu::ios::g_toolCallbacks.returnToMenu) {
+			DismissIosKeyboard();
 			[self dismissViewControllerAnimated:YES completion:^{
 				casioemu::ios::g_toolCallbacks.returnToMenu();
 			}];
@@ -3707,6 +3710,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	[rootVC presentViewController:nav animated:YES completion:nil];
 }
 - (void)onTapMenu:(id)sender {
+	DismissIosKeyboard();
 	if (casioemu::ios::g_toolCallbacks.returnToMenu) {
 		casioemu::ios::g_toolCallbacks.returnToMenu();
 	}
@@ -4016,6 +4020,7 @@ void ShowNativeToolPill(const NativeToolMenuCallbacks& callbacks) {
 }
 
 void HideNativeToolPill(bool withSlideTransition) {
+	DismissIosKeyboard();
 	g_toolCallbacks = {};
 	@autoreleasepool {
 		dispatch_async(dispatch_get_main_queue(), ^{
@@ -4316,50 +4321,11 @@ static UIColor* CasioKeycapColor(BOOL pressed) {
 }
 
 - (UIView*)makePasteView {
-	if (@available(iOS 16.0, *)) {
-		// UIPasteControl is a system-owned button: tapping it grants paste access
-		// without the "Allow Paste" alert that would take focus away from ImGui.
-		self.pasteConfiguration = [[UIPasteConfiguration alloc] initWithAcceptableTypeIdentifiers:@[
-			UTTypeUTF8PlainText.identifier, UTTypePlainText.identifier, UTTypeText.identifier
-		]];
-		UIPasteControlConfiguration* cfg = [[UIPasteControlConfiguration alloc] init];
-		cfg.displayMode = UIPasteControlDisplayModeIconAndLabel;
-		cfg.cornerStyle = UIButtonConfigurationCornerStyleSmall;
-		cfg.baseBackgroundColor = CasioKeycapColor(NO);
-		cfg.baseForegroundColor = [UIColor labelColor];
-		UIPasteControl* control = [[UIPasteControl alloc] initWithConfiguration:cfg];
-		control.target = self;
-		return control;
-	}
 	return [self keyWithSymbol:@"doc.on.clipboard" label:@"Paste" action:2 width:42.0];
 }
 
 - (void)onKey:(UIButton*)sender {
 	g_keyboardToolbarAction.store(static_cast<int>(sender.tag), std::memory_order_release);
-}
-
-- (BOOL)canPasteItemProviders:(NSArray<NSItemProvider*>*)itemProviders {
-	for (NSItemProvider* provider in itemProviders) {
-		if ([provider canLoadObjectOfClass:[NSString class]]) return YES;
-	}
-	return NO;
-}
-
-- (void)pasteItemProviders:(NSArray<NSItemProvider*>*)itemProviders {
-	for (NSItemProvider* provider in itemProviders) {
-		if (![provider canLoadObjectOfClass:[NSString class]]) continue;
-		[provider loadObjectOfClass:[NSString class] completionHandler:^(id<NSItemProviderReading> object, NSError* error) {
-			NSString* str = [(NSObject*)object isKindOfClass:[NSString class]] ? (NSString*)object : nil;
-			if (!str) return;
-			dispatch_async(dispatch_get_main_queue(), ^{
-				// Writing the text back makes this app the pasteboard owner, so the
-				// read ImGui does for Ctrl+V does not prompt either.
-				SDL_SetClipboardText([str UTF8String]);
-				g_keyboardToolbarAction.store(2, std::memory_order_release);
-			});
-		}];
-		return;
-	}
 }
 
 - (void)moveToKeyboardFrame:(NSNotification*)note hiding:(BOOL)hiding {
@@ -4416,6 +4382,27 @@ static UIColor* CasioKeycapColor(BOOL pressed) {
 @end
 
 static CasioKeyboardBar* g_keyboardBar = nil;
+
+static void DismissIosKeyboard() {
+	g_keyboardToolbarAction.store(3, std::memory_order_release);
+	void (^dismiss)(void) = ^{
+		if (SDL_IsTextInputActive()) {
+			SDL_StopTextInput();
+		}
+		UIWindow* window = casioemu::ios::FindKeyUIWindow();
+		if (window) {
+			[window endEditing:YES];
+		}
+		if (g_keyboardBar) {
+			g_keyboardBar.hidden = YES;
+		}
+	};
+	if ([NSThread isMainThread]) {
+		dismiss();
+	} else {
+		dispatch_async(dispatch_get_main_queue(), dismiss);
+	}
+}
 
 namespace casioemu::ios {
 
