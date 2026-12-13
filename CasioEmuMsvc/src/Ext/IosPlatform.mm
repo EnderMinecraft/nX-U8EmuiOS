@@ -19,6 +19,8 @@
 #include <cmath>
 #include <mutex>
 
+static void DismissIosKeyboard();
+
 namespace casioemu::ios {
 
 std::string GetDocumentsPath() {
@@ -174,7 +176,6 @@ void ShareFile(const std::string& path) {
 
 
 static UIWindow* FindKeyUIWindow();
-static void DismissIosKeyboard();
 static void SetUseIpadUi(bool enabled);
 
 bool IsSystemDarkMode() {
