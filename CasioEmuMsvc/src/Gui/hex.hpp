@@ -122,6 +122,7 @@ struct MemoryEditor {
 	ImGuiDataType PreviewDataType;
 	float* ram_edit_ov = 0;
 	ImGuiID DataInputId = 0; // ID of the in-cell InputText, to tell it apart from other text inputs
+	size_t BackspacePartialAddr = (size_t)-1; // Address currently showing only its high nibble after 1st backspace
 
 	MemoryEditor() {
 		// Settings
@@ -437,6 +438,7 @@ struct MemoryEditor {
 						bool data_write = false;
 						ImGui::PushID((void*)addr);
 						if (DataEditingTakeFocus) {
+							BackspacePartialAddr = (size_t)-1;
 							ImGui::SetKeyboardFocusHere(0);
 							sprintf(AddrInputBuf, format_data, s.AddrDigitsCount, base_display_addr + addr);
 							sprintf(DataInputBuf, format_byte, ReadFn ? ReadFn(mem_data, addr) : mem_data[addr]);
@@ -447,8 +449,27 @@ struct MemoryEditor {
 								UserData* user_data = (UserData*)data->UserData;
 								if (!data->HasSelection())
 									user_data->CursorPos = data->CursorPos;
-								if (data->BufTextLen == 0)
-									user_data->ClearedByUser = true;
+								if (data->BufTextLen == 0) {
+									if (!user_data->WasPartial) {
+										// First backspace on a full auto-selected byte (e.g. "EA" -> "E|")
+										char partial[2] = { user_data->CurrentBufOverwrite[0], '\0' };
+										data->InsertChars(0, partial);
+										data->SelectionStart = 1;
+										data->SelectionEnd = 1;
+										data->CursorPos = 1;
+										user_data->EnterPartial = true;
+										user_data->CursorPos = 1;
+										return 0;
+									}
+									// Second backspace after "E|" -> retreat to previous byte
+									user_data->RetreatPrev = true;
+									data->DeleteChars(0, data->BufTextLen);
+									data->InsertChars(0, user_data->CurrentBufOverwrite);
+									data->SelectionStart = 0;
+									data->SelectionEnd = 2;
+									data->CursorPos = 0;
+									return 0;
+								}
 								if (data->SelectionStart == 0 && data->SelectionEnd == data->BufTextLen) {
 									// When not editing a byte, always refresh its InputText content pulled from underlying memory data
 									// (this is a bit tricky, since InputText technically "owns" the master copy of the buffer we edit it in there)
@@ -461,12 +482,16 @@ struct MemoryEditor {
 								return 0;
 							}
 							char CurrentBufOverwrite[3]; // Input
+							bool WasPartial;			 // Input
 							int CursorPos;				 // Output
-							bool ClearedByUser;			 // Output
+							bool EnterPartial;			 // Output
+							bool RetreatPrev;			 // Output
 						};
 						UserData user_data;
+						user_data.WasPartial = (BackspacePartialAddr == addr);
 						user_data.CursorPos = -1;
-						user_data.ClearedByUser = false;
+						user_data.EnterPartial = false;
+						user_data.RetreatPrev = false;
 						sprintf(user_data.CurrentBufOverwrite, format_byte, ReadFn ? ReadFn(mem_data, addr) : mem_data[addr]);
 						ImGuiInputTextFlags flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_NoHorizontalScroll | ImGuiInputTextFlags_CallbackAlways;
 						flags |= ImGuiInputTextFlags_AlwaysOverwrite; // was ImGuiInputTextFlags_AlwaysInsertMode
@@ -477,8 +502,18 @@ struct MemoryEditor {
 							DataEditingAddr = data_editing_addr_next = (size_t)-1;
 						DataInputId = ImGui::GetItemID();
 						DataEditingTakeFocus = false;
-						if (user_data.ClearedByUser && !DataEditingTakeFocus && data_editing_addr_next == (size_t)-1 && addr > 0) {
-							data_editing_addr_next = addr - 1;
+						if (user_data.EnterPartial) {
+							BackspacePartialAddr = addr;
+							data_write = data_next = false;
+						}
+						else if (user_data.RetreatPrev && !DataEditingTakeFocus && data_editing_addr_next == (size_t)-1) {
+							BackspacePartialAddr = (size_t)-1;
+							if (WriteFn)
+								WriteFn(mem_data, addr, 0);
+							else
+								mem_data[addr] = 0;
+							if (addr > 0)
+								data_editing_addr_next = addr - 1;
 							data_write = data_next = false;
 						}
 						if (user_data.CursorPos >= 2)
@@ -797,6 +832,7 @@ struct MemoryEditor {
 						bool data_write = false;
 						ImGui::PushID((void*)addr);
 						if (DataEditingTakeFocus) {
+							BackspacePartialAddr = (size_t)-1;
 							ImGui::SetKeyboardFocusHere(0);
 							sprintf(AddrInputBuf, format_data, s.AddrDigitsCount, base_display_addr + addr);
 							sprintf(DataInputBuf, format_byte, ReadFn ? ReadFn(mem_data, addr) : mem_data[addr]);
@@ -807,8 +843,27 @@ struct MemoryEditor {
 								UserData* user_data = (UserData*)data->UserData;
 								if (!data->HasSelection())
 									user_data->CursorPos = data->CursorPos;
-								if (data->BufTextLen == 0)
-									user_data->ClearedByUser = true;
+								if (data->BufTextLen == 0) {
+									if (!user_data->WasPartial) {
+										// First backspace on a full auto-selected byte (e.g. "EA" -> "E|")
+										char partial[2] = { user_data->CurrentBufOverwrite[0], '\0' };
+										data->InsertChars(0, partial);
+										data->SelectionStart = 1;
+										data->SelectionEnd = 1;
+										data->CursorPos = 1;
+										user_data->EnterPartial = true;
+										user_data->CursorPos = 1;
+										return 0;
+									}
+									// Second backspace after "E|" -> retreat to previous byte
+									user_data->RetreatPrev = true;
+									data->DeleteChars(0, data->BufTextLen);
+									data->InsertChars(0, user_data->CurrentBufOverwrite);
+									data->SelectionStart = 0;
+									data->SelectionEnd = 2;
+									data->CursorPos = 0;
+									return 0;
+								}
 								if (data->SelectionStart == 0 && data->SelectionEnd == data->BufTextLen) {
 									// When not editing a byte, always refresh its InputText content pulled from underlying memory data
 									// (this is a bit tricky, since InputText technically "owns" the master copy of the buffer we edit it in there)
@@ -821,12 +876,16 @@ struct MemoryEditor {
 								return 0;
 							}
 							char CurrentBufOverwrite[3]; // Input
+							bool WasPartial;			 // Input
 							int CursorPos;				 // Output
-							bool ClearedByUser;			 // Output
+							bool EnterPartial;			 // Output
+							bool RetreatPrev;			 // Output
 						};
 						UserData user_data;
+						user_data.WasPartial = (BackspacePartialAddr == addr);
 						user_data.CursorPos = -1;
-						user_data.ClearedByUser = false;
+						user_data.EnterPartial = false;
+						user_data.RetreatPrev = false;
 						sprintf(user_data.CurrentBufOverwrite, format_byte, ReadFn ? ReadFn(mem_data, addr) : mem_data[addr]);
 						ImGuiInputTextFlags flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_NoHorizontalScroll | ImGuiInputTextFlags_CallbackAlways;
 						flags |= ImGuiInputTextFlags_AlwaysOverwrite; // was ImGuiInputTextFlags_AlwaysInsertMode
@@ -839,8 +898,18 @@ struct MemoryEditor {
 						if (DataEditingTakeFocus)
 							ImGui::SetKeyboardFocusHere(-1);
 						DataEditingTakeFocus = false;
-						if (user_data.ClearedByUser && !DataEditingTakeFocus && data_editing_addr_next == (size_t)-1 && addr > 0) {
-							data_editing_addr_next = addr - 1;
+						if (user_data.EnterPartial) {
+							BackspacePartialAddr = addr;
+							data_write = data_next = false;
+						}
+						else if (user_data.RetreatPrev && !DataEditingTakeFocus && data_editing_addr_next == (size_t)-1) {
+							BackspacePartialAddr = (size_t)-1;
+							if (WriteFn)
+								WriteFn(mem_data, addr, 0);
+							else
+								mem_data[addr] = 0;
+							if (addr > 0)
+								data_editing_addr_next = addr - 1;
 							data_write = data_next = false;
 						}
 						if (user_data.CursorPos >= 2)

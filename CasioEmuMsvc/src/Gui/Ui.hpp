@@ -70,7 +70,8 @@ public:
 			const ImVec2 disp = ImGui::GetIO().DisplaySize;
 			float iosTop = 0.0f, iosBottom = 0.0f, iosLeft = 0.0f, iosRight = 0.0f;
 			casioemu::ios::GetSafeAreaInsets(iosTop, iosBottom, iosLeft, iosRight);
-			const float minY = std::max(static_cast<float>(top_bar_size) + 4.0f, iosTop + 8.0f);
+			const float nativeTopOffset = ThemeManager::Instance().Settings().useClassicUi ? 8.0f : 48.0f;
+			const float minY = std::max(static_cast<float>(top_bar_size) + 4.0f, iosTop + nativeTopOffset);
 			const bool isLandscape = disp.x > disp.y;
 			const float safeW = std::max(240.0f, disp.x - iosLeft - iosRight);
 			const bool isIpad = casioemu::ios::IsIpad();
