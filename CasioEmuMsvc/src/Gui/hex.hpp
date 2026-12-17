@@ -447,6 +447,8 @@ struct MemoryEditor {
 								UserData* user_data = (UserData*)data->UserData;
 								if (!data->HasSelection())
 									user_data->CursorPos = data->CursorPos;
+								if (data->BufTextLen == 0)
+									user_data->ClearedByUser = true;
 								if (data->SelectionStart == 0 && data->SelectionEnd == data->BufTextLen) {
 									// When not editing a byte, always refresh its InputText content pulled from underlying memory data
 									// (this is a bit tricky, since InputText technically "owns" the master copy of the buffer we edit it in there)
@@ -460,9 +462,11 @@ struct MemoryEditor {
 							}
 							char CurrentBufOverwrite[3]; // Input
 							int CursorPos;				 // Output
+							bool ClearedByUser;			 // Output
 						};
 						UserData user_data;
 						user_data.CursorPos = -1;
+						user_data.ClearedByUser = false;
 						sprintf(user_data.CurrentBufOverwrite, format_byte, ReadFn ? ReadFn(mem_data, addr) : mem_data[addr]);
 						ImGuiInputTextFlags flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_NoHorizontalScroll | ImGuiInputTextFlags_CallbackAlways;
 						flags |= ImGuiInputTextFlags_AlwaysOverwrite; // was ImGuiInputTextFlags_AlwaysInsertMode
@@ -473,6 +477,10 @@ struct MemoryEditor {
 							DataEditingAddr = data_editing_addr_next = (size_t)-1;
 						DataInputId = ImGui::GetItemID();
 						DataEditingTakeFocus = false;
+						if (user_data.ClearedByUser && !DataEditingTakeFocus && data_editing_addr_next == (size_t)-1 && addr > 0) {
+							data_editing_addr_next = addr - 1;
+							data_write = data_next = false;
+						}
 						if (user_data.CursorPos >= 2)
 							data_write = data_next = true;
 						if (data_editing_addr_next != (size_t)-1)
@@ -799,6 +807,8 @@ struct MemoryEditor {
 								UserData* user_data = (UserData*)data->UserData;
 								if (!data->HasSelection())
 									user_data->CursorPos = data->CursorPos;
+								if (data->BufTextLen == 0)
+									user_data->ClearedByUser = true;
 								if (data->SelectionStart == 0 && data->SelectionEnd == data->BufTextLen) {
 									// When not editing a byte, always refresh its InputText content pulled from underlying memory data
 									// (this is a bit tricky, since InputText technically "owns" the master copy of the buffer we edit it in there)
@@ -812,9 +822,11 @@ struct MemoryEditor {
 							}
 							char CurrentBufOverwrite[3]; // Input
 							int CursorPos;				 // Output
+							bool ClearedByUser;			 // Output
 						};
 						UserData user_data;
 						user_data.CursorPos = -1;
+						user_data.ClearedByUser = false;
 						sprintf(user_data.CurrentBufOverwrite, format_byte, ReadFn ? ReadFn(mem_data, addr) : mem_data[addr]);
 						ImGuiInputTextFlags flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_NoHorizontalScroll | ImGuiInputTextFlags_CallbackAlways;
 						flags |= ImGuiInputTextFlags_AlwaysOverwrite; // was ImGuiInputTextFlags_AlwaysInsertMode
@@ -827,6 +839,10 @@ struct MemoryEditor {
 						if (DataEditingTakeFocus)
 							ImGui::SetKeyboardFocusHere(-1);
 						DataEditingTakeFocus = false;
+						if (user_data.ClearedByUser && !DataEditingTakeFocus && data_editing_addr_next == (size_t)-1 && addr > 0) {
+							data_editing_addr_next = addr - 1;
+							data_write = data_next = false;
+						}
 						if (user_data.CursorPos >= 2)
 							data_write = data_next = true;
 						if (data_editing_addr_next != (size_t)-1)

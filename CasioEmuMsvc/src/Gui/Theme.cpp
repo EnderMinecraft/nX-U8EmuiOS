@@ -128,6 +128,20 @@ public:
 				settings.limitEmuSpeed = capSpeed;
 				tm.SaveSettings();
 			}
+			bool disableAudio = settings.disableAudioStream;
+			const char* audioLabel = "Disable Audio Stream";
+			if (lang.rfind("vi", 0) == 0) audioLabel = "Tắt luồng âm thanh";
+			else if (lang.rfind("zh", 0) == 0) audioLabel = "禁用音频流";
+			else if (lang.rfind("ja", 0) == 0) audioLabel = "オーディオストリームを無効化";
+			else if (lang.rfind("ko", 0) == 0) audioLabel = "오디오 스트림 비활성화";
+			else if (lang.rfind("ru", 0) == 0) audioLabel = "Отключить аудиопоток";
+			else if (lang.rfind("fr", 0) == 0) audioLabel = "Désactiver le flux audio";
+			else if (lang.rfind("de", 0) == 0) audioLabel = "Audiostream deaktivieren";
+			else if (lang.rfind("es", 0) == 0) audioLabel = "Desactivar flujo de audio";
+			if (ImGui::Checkbox(audioLabel, &disableAudio)) {
+				settings.disableAudioStream = disableAudio;
+				tm.SaveSettings();
+			}
 		}
 #elif defined(CASIOEMU_MOBILE)
 		if (ImGui::Checkbox("Ui.DisableVibration"_lc, &setting_DisableVibration)) {

@@ -2,6 +2,7 @@
 #include "Chipset/Chipset.hpp"
 #include "Chipset/MMU.hpp"
 #include "Emulator.hpp"
+#include "Gui/ThemeManager.h"
 namespace casioemu {
 	class AudioDriver : public Peripheral {
 		uint8_t control{}, tempo{};
@@ -88,22 +89,24 @@ namespace casioemu {
 		}
 	public:
 		AudioDriver(Emulator& emu) : Peripheral(emu) {
-			SDL_Init(SDL_INIT_AUDIO);
+			if (!ThemeManager::Instance().Settings().disableAudioStream) {
+				SDL_Init(SDL_INIT_AUDIO);
 
-			SDL_AudioSpec desired_spec{};
-			desired_spec.freq = 44100;
-			desired_spec.format = AUDIO_S16SYS;
-			desired_spec.channels = 1;
+				SDL_AudioSpec desired_spec{};
+				desired_spec.freq = 44100;
+				desired_spec.format = AUDIO_S16SYS;
+				desired_spec.channels = 1;
 #ifdef __EMSCRIPTEN__
-			desired_spec.samples = 512;
+				desired_spec.samples = 512;
 #else
-			desired_spec.samples = 64;
+				desired_spec.samples = 64;
 #endif
-			desired_spec.userdata = this;
-			desired_spec.callback = audio_callback;
+				desired_spec.userdata = this;
+				desired_spec.callback = audio_callback;
 
-			audio_device = SDL_OpenAudioDevice(
-				NULL, 0, &desired_spec, NULL, 0);
+				audio_device = SDL_OpenAudioDevice(
+					NULL, 0, &desired_spec, NULL, 0);
+			}
 			block_bit = 4;
 			MD0CON.Setup(0xF2C0, 1, "Buzzer/MD0CON", &control, MMURegion::DefaultRead<uint8_t, 0x1>, MMURegion::DefaultWrite<uint8_t, 0x1>, emulator);
 			MD0TMP.Setup(0xF2C1, 1, "Buzzer/MD0TMP", &tempo, MMURegion::DefaultRead<uint8_t, 0x3>, MMURegion::DefaultWrite<uint8_t, 0x3>, emulator);
@@ -111,15 +114,18 @@ namespace casioemu {
 		}
 		SDL_AudioDeviceID audio_device{};
 		void Initialise() override {
-			SDL_PauseAudioDevice(audio_device, 0);
+			if (audio_device != 0)
+				SDL_PauseAudioDevice(audio_device, 0);
 		}
 		void Tick() override {
 		}
 		void Uninitialise() override {
-			SDL_PauseAudioDevice(audio_device, 1);
+			if (audio_device != 0)
+				SDL_PauseAudioDevice(audio_device, 1);
 		}
 		~AudioDriver() {
-			SDL_CloseAudioDevice(audio_device);
+			if (audio_device != 0)
+				SDL_CloseAudioDevice(audio_device);
 		}
 	};
 	Peripheral* CreateBuzzerDriver(Emulator& emu) {

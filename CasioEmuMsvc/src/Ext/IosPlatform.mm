@@ -811,7 +811,7 @@ static NSString* LocalizedSheetString(
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
 	if (section == 0) return 3;
-	if (section == 1) return 7;
+	if (section == 1) return 8;
 	return static_cast<NSInteger>(_languages.count);
 }
 
@@ -886,7 +886,7 @@ static NSString* LocalizedSheetString(
 			    : LocalizedSheetString(nullptr, "Default", "Mặc định", "默认", "デフォルト", "기본값", "По умолч.", "Par défaut", "Standard", "Predet.");
 			bgCell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
 			return bgCell;
-		} else {
+		} else if (indexPath.row == 6) {
 			cell.textLabel.text = @"UI Style";
 			NSString* curTitle = settings.useClassicUi ? @"Classic (ImGui)"
 			    : (casioemu::ios::IsIpad() ? @"iPad" : @"iPhone");
@@ -910,6 +910,12 @@ static NSString* LocalizedSheetString(
 			btn.menu = [UIMenu menuWithTitle:@"" children:@[iphoneAct, ipadAct, classicAct]];
 			btn.showsMenuAsPrimaryAction = YES;
 			cell.accessoryView = btn;
+		} else {
+			cell.textLabel.text = LocalizedSheetString(nullptr, "Disable Audio Stream", "Tắt luồng âm thanh", "禁用音频流", "オーディオストリームを無効化", "오디오 스트림 비활성화", "Отключить аудиопоток", "Désactiver le flux audio", "Audiostream deaktivieren", "Desactivar flujo de audio");
+			UISwitch* sw = [[UISwitch alloc] init];
+			sw.on = settings.disableAudioStream;
+			[sw addTarget:self action:@selector(onToggleDisableAudio:) forControlEvents:UIControlEventValueChanged];
+			cell.accessoryView = sw;
 		}
 	} else {
 		NSArray<NSString*>* item = _languages[indexPath.row];
@@ -977,6 +983,12 @@ static NSString* LocalizedSheetString(
 - (void)onToggleLimitSpeed:(UISwitch*)sender {
 	auto& tm = ThemeManager::Instance();
 	tm.Settings().limitEmuSpeed = sender.isOn;
+	tm.SaveSettings();
+}
+
+- (void)onToggleDisableAudio:(UISwitch*)sender {
+	auto& tm = ThemeManager::Instance();
+	tm.Settings().disableAudioStream = sender.isOn;
 	tm.SaveSettings();
 }
 
