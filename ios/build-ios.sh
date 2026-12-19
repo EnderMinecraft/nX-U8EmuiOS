@@ -23,26 +23,11 @@ CMAKE_ARGS=(
     -DENABLE_CURL_MANUAL=OFF
 )
 
-if command -v ccache >/dev/null 2>&1; then
-    CMAKE_ARGS+=(
-        -DCMAKE_C_COMPILER_LAUNCHER=ccache
-        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-        -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache
-        -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
-    )
-    ccache --zero-stats >/dev/null 2>&1 || true
-fi
-
 echo "[iOS Build] Configuring CMake (Ninja) for iOS 14.0+ (arm64)..."
 cmake "${CMAKE_ARGS[@]}"
 
 echo "[iOS Build] Building nX-U8EmuiOS (Release, iphoneos)..."
 cmake --build "${BUILD_DIR}" --parallel
-
-if command -v ccache >/dev/null 2>&1; then
-    echo "[iOS Build] ccache stats:"
-    ccache --show-stats || true
-fi
 
 APP_PATH="${BUILD_DIR}/CasioEmuMsvc/CasioEmuMsvc.app"
 if [ ! -d "${APP_PATH}" ]; then
