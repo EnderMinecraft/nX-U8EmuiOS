@@ -794,6 +794,7 @@ namespace casioemu {
 		std::vector<Model> models;
 		std::map<std::string, std::string> model_aliases;
 		std::map<std::string, std::string> model_clock_overrides;
+		std::set<std::string> pinned_models;
 
 		void LoadModelAliases() {
 			model_aliases.clear();
@@ -847,6 +848,48 @@ namespace casioemu {
 				std::ofstream ofs("model_aliases.json", std::ios::trunc);
 				if (ofs) ofs << j.dump(2) << '\n';
 			} catch (...) {}
+		}
+
+		void LoadPinnedModels() {
+			pinned_models.clear();
+			try {
+				std::ifstream ifs("pinned_models.json");
+				if (!ifs) return;
+				nlohmann::json j = nlohmann::json::parse(ifs);
+				if (j.is_array()) {
+					for (const auto& item : j) {
+						if (item.is_string()) {
+							pinned_models.insert(item.get<std::string>());
+						}
+					}
+				}
+			} catch (...) {}
+		}
+
+		void SavePinnedModels() const {
+			try {
+				nlohmann::json j = nlohmann::json::array();
+				for (const auto& key : pinned_models) {
+					j.push_back(key);
+				}
+				std::ofstream ofs("pinned_models.json", std::ios::trunc);
+				if (ofs) ofs << j.dump(2) << '\n';
+			} catch (...) {}
+		}
+
+		bool IsModelPinned(const std::filesystem::path& path) const {
+			return pinned_models.count(path.filename().string()) > 0;
+		}
+
+		void SetModelPinned(const std::filesystem::path& path, bool pinned) {
+			const std::string key = path.filename().string();
+			if (key.empty()) return;
+			if (pinned) {
+				pinned_models.insert(key);
+			} else {
+				pinned_models.erase(key);
+			}
+			SavePinnedModels();
 		}
 		std::filesystem::path selected_path{};
 		std::shared_ptr<ModelResourceStore> selected_resources;
@@ -915,6 +958,7 @@ namespace casioemu {
 			}
 			LoadModelAliases();
 			LoadModelClockOverrides();
+			LoadPinnedModels();
 			Reload();
 		}
 		~StartupUi() {
@@ -1722,53 +1766,53 @@ namespace casioemu {
 
 			ImGui::TextUnformatted("StartupUI.ChooseModelHint"_lc);
 			ImGui::Separator();
-			ImGui::TextUnformatted("StartupUI.RecentlyUsed"_lc);
 
-			if (ImGui::BeginTable("Recently", 4, pretty_table | ImGuiTableFlags_ScrollY, ImVec2(0, tableHeight))) {
-				RenderHeaders();
-				auto i = 114;
-				auto ru = recently_used;
-				for (auto& s : ru) {
-					auto iter = std::find_if(models.begin(), models.end(), [&](const Model& x) {
-						return x.path == s;
-					});
-					if (iter != models.end()) {
-						auto& model = *iter;
-						RenderModel(model, i);
-					}
+			ImGui::SetNextItemWidth(searchBarWidth);
+			ImGui::InputText("StartupUI.SearchBoxHeader"_lc, search_txt, 200, ImGuiInputTextFlags_EnterReturnsTrue);
+			ImGui::SameLine();
+
+			std::vector<const char*> items = {"##", "ES", "ESP", "ESP2nd"};
+			for (const auto& descriptor : HARDWARE_DESCRIPTORS) {
+				if (descriptor.hardware_id != HW_ES_PLUS)
+					items.push_back(descriptor.startup_filter);
+			}
+			ImGui::SetNextItemWidth(filterWidth);
+			if (ImGui::BeginCombo("##cb", current_filter)) {
+				for (size_t n = 0; n < items.size(); n++) {
+					bool is_selected = (current_filter == items[n]);
+					if (ImGui::Selectable(items[n], is_selected))
+						current_filter = items[n];
+					if (is_selected)
+						ImGui::SetItemDefaultFocus();
 				}
-				ImGui::EndTable();
+				ImGui::EndCombo();
 			}
 
-			if (ImGui::CollapsingHeader("StartupUI.AllModel"_lc)) {
-				ImGui::SetNextItemWidth(searchBarWidth);
-				ImGui::InputText("StartupUI.SearchBoxHeader"_lc, search_txt, 200, ImGuiInputTextFlags_EnterReturnsTrue);
-				ImGui::SameLine();
+			ImGui::SameLine();
+			ImGui::Checkbox("StartupUI.DontShowEmuRom"_lc, &not_show_emu);
 
-				std::vector<const char*> items = {"##", "ES", "ESP", "ESP2nd"};
-				for (const auto& descriptor : HARDWARE_DESCRIPTORS) {
-					if (descriptor.hardware_id != HW_ES_PLUS)
-						items.push_back(descriptor.startup_filter);
-				}
-				ImGui::SetNextItemWidth(filterWidth);
-				if (ImGui::BeginCombo("##cb", current_filter)) {
-					for (size_t n = 0; n < items.size(); n++) {
-						bool is_selected = (current_filter == items[n]);
-						if (ImGui::Selectable(items[n], is_selected))
-							current_filter = items[n];
-						if (is_selected)
-							ImGui::SetItemDefaultFocus();
-					}
-					ImGui::EndCombo();
-				}
-
-				ImGui::SameLine();
-				ImGui::Checkbox("StartupUI.DontShowEmuRom"_lc, &not_show_emu);
-
-				if (ImGui::BeginTable("All", 4, pretty_table | ImGuiTableFlags_ScrollY, ImVec2(0, tableHeight))) {
+			if (ImGui::CollapsingHeader("Pinned", ImGuiTreeNodeFlags_DefaultOpen)) {
+				if (ImGui::BeginTable("Pinned", 4, pretty_table | ImGuiTableFlags_ScrollY, ImVec2(0, tableHeight * 0.6f))) {
 					RenderHeaders();
 					auto i = 114;
 					for (auto& model : models) {
+						if (!IsModelPinned(model.path)) continue;
+						bool matches_filter = (strcmp(current_filter, "##") == 0) || (current_filter == model.type);
+						bool matches_search = (stristr(model.name.c_str(), search_txt) != nullptr || stristr(model.version.c_str(), search_txt) != nullptr);
+						if (matches_filter && matches_search && (not_show_emu ? model.realhw : 1)) {
+							RenderModel(model, i);
+						}
+					}
+					ImGui::EndTable();
+				}
+			}
+
+			if (ImGui::CollapsingHeader("Models", ImGuiTreeNodeFlags_DefaultOpen)) {
+				if (ImGui::BeginTable("All", 4, pretty_table | ImGuiTableFlags_ScrollY, ImVec2(0, tableHeight))) {
+					RenderHeaders();
+					auto i = 1114;
+					for (auto& model : models) {
+						if (IsModelPinned(model.path)) continue;
 						bool matches_filter = (strcmp(current_filter, "##") == 0) || (current_filter == model.type);
 						bool matches_search = (stristr(model.name.c_str(), search_txt) != nullptr || stristr(model.version.c_str(), search_txt) != nullptr);
 						if (matches_filter && matches_search && (not_show_emu ? model.realhw : 1)) {
@@ -2017,6 +2061,10 @@ namespace casioemu {
 						if (recently_used.size() > 5) {
 							recently_used.resize(5);
 						}
+					}
+					const bool is_pinned = IsModelPinned(model.path);
+					if (ImGui::MenuItem(is_pinned ? "Unpin" : "Pin")) {
+						SetModelPinned(model.path, !is_pinned);
 					}
 #ifdef _WIN32
 					if (ImGui::MenuItem("StartupUI.Reveal"_lc)) {
@@ -2287,6 +2335,7 @@ StartupSelection sui_loop() {
 				e.interfaceImagePath = m.interface_image_path;
 				e.realhw = m.realhw;
 				e.isRecent = std::find(ui.recently_used.begin(), ui.recently_used.end(), e.path) != ui.recently_used.end();
+				e.isPinned = ui.IsModelPinned(m.path);
 				e.isSampleRom = m.is_sample_rom;
 				e.enableNewScreen = m.enable_new_screen;
 				e.legacyKo = m.legacy_ko;
@@ -2609,9 +2658,13 @@ StartupSelection sui_loop() {
 				importFolderPath(srcDir);
 			});
 		};
+		bcb.setModelPinned = [&ui](const std::string& path, bool pinned) {
+			ui.SetModelPinned(std::filesystem::path(path), pinned);
+		};
 		bcb.deleteModel = [&ui](const std::string& path) -> bool {
 			std::error_code ec;
 			std::filesystem::remove_all(path, ec);
+			ui.SetModelPinned(std::filesystem::path(path), false);
 			ui.recently_used.erase(
 			    std::remove(ui.recently_used.begin(), ui.recently_used.end(), path),
 			    ui.recently_used.end());

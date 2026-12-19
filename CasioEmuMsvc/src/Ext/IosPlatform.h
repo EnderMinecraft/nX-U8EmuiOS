@@ -83,6 +83,7 @@ namespace casioemu::ios {
 		std::string clockOverrideHz;
 		bool realhw = false;
 		bool isRecent = false;
+		bool isPinned = false;
 		bool isSampleRom = false;
 		bool enableNewScreen = false;
 		bool legacyKo = false;
@@ -131,6 +132,7 @@ namespace casioemu::ios {
 		std::function<void(const std::string& filePath)> importPackageAtPath;
 		std::function<void(const std::string& folderPath)> importFolderAtPath;
 		std::function<bool(const std::string& path)> deleteModel;
+		std::function<void(const std::string& path, bool pinned)> setModelPinned;
 		std::function<NativeOnlineState()> getOnlineState;
 		std::function<void(const std::string& apiUrl)> onlineLogin;
 		std::function<void()> onlineLogout;

@@ -2535,14 +2535,170 @@ static NSString* LocalizedSheetString(
 
 @end
 
+@interface CasioCollapsibleTableHeaderView : UITableViewHeaderFooterView
+@property (nonatomic, strong) UIImageView* iconView;
+@property (nonatomic, strong) UILabel* titleLabel;
+@property (nonatomic, strong) UILabel* countLabel;
+@property (nonatomic, strong) UIImageView* chevronView;
+@property (nonatomic, copy) void (^onToggle)(void);
+- (void)configureWithTitle:(NSString*)title iconName:(NSString*)iconName iconColor:(UIColor*)iconColor count:(NSInteger)count expanded:(BOOL)expanded;
+@end
+
+@implementation CasioCollapsibleTableHeaderView
+- (instancetype)initWithReuseIdentifier:(NSString*)reuseIdentifier {
+	self = [super initWithReuseIdentifier:reuseIdentifier];
+	if (self) {
+		_iconView = [[UIImageView alloc] init];
+		_iconView.contentMode = UIViewContentModeScaleAspectFit;
+		_iconView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_titleLabel = [[UILabel alloc] init];
+		_titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+		_titleLabel.textColor = [UIColor secondaryLabelColor];
+		_titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_countLabel = [[UILabel alloc] init];
+		_countLabel.font = [UIFont monospacedDigitSystemFontOfSize:12.0 weight:UIFontWeightMedium];
+		_countLabel.textColor = [UIColor tertiaryLabelColor];
+		_countLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_chevronView = [[UIImageView alloc] init];
+		_chevronView.contentMode = UIViewContentModeScaleAspectFit;
+		_chevronView.tintColor = [UIColor secondaryLabelColor];
+		_chevronView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		[self.contentView addSubview:_iconView];
+		[self.contentView addSubview:_titleLabel];
+		[self.contentView addSubview:_countLabel];
+		[self.contentView addSubview:_chevronView];
+
+		[NSLayoutConstraint activateConstraints:@[
+			[_iconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16.0],
+			[_iconView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+			[_iconView.widthAnchor constraintEqualToConstant:15.0],
+			[_iconView.heightAnchor constraintEqualToConstant:15.0],
+
+			[_titleLabel.leadingAnchor constraintEqualToAnchor:_iconView.trailingAnchor constant:6.0],
+			[_titleLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+
+			[_countLabel.leadingAnchor constraintEqualToAnchor:_titleLabel.trailingAnchor constant:6.0],
+			[_countLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+
+			[_chevronView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16.0],
+			[_chevronView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+			[_chevronView.widthAnchor constraintEqualToConstant:14.0],
+			[_chevronView.heightAnchor constraintEqualToConstant:14.0],
+			[_chevronView.leadingAnchor constraintGreaterThanOrEqualToAnchor:_countLabel.trailingAnchor constant:8.0]
+		]];
+
+		UITapGestureRecognizer* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTapHeader)];
+		[self.contentView addGestureRecognizer:tap];
+		self.contentView.userInteractionEnabled = YES;
+	}
+	return self;
+}
+
+- (void)configureWithTitle:(NSString*)title iconName:(NSString*)iconName iconColor:(UIColor*)iconColor count:(NSInteger)count expanded:(BOOL)expanded {
+	_titleLabel.text = [title uppercaseString];
+	_countLabel.text = [NSString stringWithFormat:@"(%ld)", (long)count];
+	UIImageSymbolConfiguration* cfg = [UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightSemibold];
+	_iconView.image = [UIImage systemImageNamed:iconName withConfiguration:cfg];
+	_iconView.tintColor = iconColor;
+	_chevronView.image = [UIImage systemImageNamed:(expanded ? @"chevron.down" : @"chevron.right") withConfiguration:cfg];
+}
+
+- (void)onTapHeader {
+	if (self.onToggle) self.onToggle();
+}
+@end
+
+@interface CasioIpadCollapsibleSectionHeaderView : UICollectionReusableView
+@property (nonatomic, strong) UIImageView* iconView;
+@property (nonatomic, strong) UILabel* titleLabel;
+@property (nonatomic, strong) UILabel* countLabel;
+@property (nonatomic, strong) UIImageView* chevronView;
+@property (nonatomic, copy) void (^onToggle)(void);
+- (void)configureWithTitle:(NSString*)title iconName:(NSString*)iconName iconColor:(UIColor*)iconColor count:(NSInteger)count expanded:(BOOL)expanded;
+@end
+
+@implementation CasioIpadCollapsibleSectionHeaderView
+- (instancetype)initWithFrame:(CGRect)frame {
+	self = [super initWithFrame:frame];
+	if (self) {
+		_iconView = [[UIImageView alloc] init];
+		_iconView.contentMode = UIViewContentModeScaleAspectFit;
+		_iconView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_titleLabel = [[UILabel alloc] init];
+		_titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+		_titleLabel.textColor = [UIColor labelColor];
+		_titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_countLabel = [[UILabel alloc] init];
+		_countLabel.font = [UIFont monospacedDigitSystemFontOfSize:14.0 weight:UIFontWeightMedium];
+		_countLabel.textColor = [UIColor secondaryLabelColor];
+		_countLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_chevronView = [[UIImageView alloc] init];
+		_chevronView.contentMode = UIViewContentModeScaleAspectFit;
+		_chevronView.tintColor = [UIColor secondaryLabelColor];
+		_chevronView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		[self addSubview:_iconView];
+		[self addSubview:_titleLabel];
+		[self addSubview:_countLabel];
+		[self addSubview:_chevronView];
+
+		[NSLayoutConstraint activateConstraints:@[
+			[_iconView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:18.0],
+			[_iconView.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+			[_iconView.widthAnchor constraintEqualToConstant:18.0],
+			[_iconView.heightAnchor constraintEqualToConstant:18.0],
+
+			[_titleLabel.leadingAnchor constraintEqualToAnchor:_iconView.trailingAnchor constant:8.0],
+			[_titleLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+
+			[_countLabel.leadingAnchor constraintEqualToAnchor:_titleLabel.trailingAnchor constant:8.0],
+			[_countLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+
+			[_chevronView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-20.0],
+			[_chevronView.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+			[_chevronView.widthAnchor constraintEqualToConstant:16.0],
+			[_chevronView.heightAnchor constraintEqualToConstant:16.0],
+			[_chevronView.leadingAnchor constraintGreaterThanOrEqualToAnchor:_countLabel.trailingAnchor constant:8.0]
+		]];
+
+		UITapGestureRecognizer* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTapHeader)];
+		[self addGestureRecognizer:tap];
+		self.userInteractionEnabled = YES;
+	}
+	return self;
+}
+
+- (void)configureWithTitle:(NSString*)title iconName:(NSString*)iconName iconColor:(UIColor*)iconColor count:(NSInteger)count expanded:(BOOL)expanded {
+	_titleLabel.text = title;
+	_countLabel.text = [NSString stringWithFormat:@"%ld", (long)count];
+	UIImageSymbolConfiguration* cfg = [UIImageSymbolConfiguration configurationWithPointSize:14.0 weight:UIImageSymbolWeightSemibold];
+	_iconView.image = [UIImage systemImageNamed:iconName withConfiguration:cfg];
+	_iconView.tintColor = iconColor;
+	_chevronView.image = [UIImage systemImageNamed:(expanded ? @"chevron.down" : @"chevron.right") withConfiguration:cfg];
+}
+
+- (void)onTapHeader {
+	if (self.onToggle) self.onToggle();
+}
+@end
+
 @interface CasioModelBrowserViewController : UITableViewController <UISearchResultsUpdating>
 - (void)reloadModelList;
 @end
 
 @implementation CasioModelBrowserViewController {
 	std::vector<casioemu::ios::NativeModelEntry> _allModels;
-	std::vector<casioemu::ios::NativeModelEntry> _recentModels;
+	std::vector<casioemu::ios::NativeModelEntry> _pinnedModels;
 	std::vector<casioemu::ios::NativeModelEntry> _filteredModels;
+	BOOL _pinnedExpanded;
+	BOOL _modelsExpanded;
 	UISearchController* _searchController;
 	UISegmentedControl* _filterSegment;
 	UILabel* _emptyLabel;
@@ -2551,6 +2707,10 @@ static NSString* LocalizedSheetString(
 
 - (instancetype)init {
 	self = [super initWithStyle:UITableViewStyleInsetGrouped];
+	if (self) {
+		_pinnedExpanded = YES;
+		_modelsExpanded = YES;
+	}
 	return self;
 }
 
@@ -2559,6 +2719,8 @@ static NSString* LocalizedSheetString(
 	self.navigationController.navigationBar.prefersLargeTitles = YES;
 	self.tableView.rowHeight = 60.0;
 	self.tableView.estimatedRowHeight = 60.0;
+	self.tableView.sectionHeaderHeight = 36.0;
+	[self.tableView registerClass:[CasioCollapsibleTableHeaderView class] forHeaderFooterViewReuseIdentifier:@"CasioCollapsibleHeader"];
 
 	_searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
 	_searchController.searchResultsUpdater = self;
@@ -2745,7 +2907,7 @@ static NSString* LocalizedSheetString(
 }
 
 - (void)applyFilter {
-	_recentModels.clear();
+	_pinnedModels.clear();
 	_filteredModels.clear();
 	NSString* q = _searchController.searchBar.text ?: @"";
 	NSString* qLower = [q lowercaseString];
@@ -2759,44 +2921,79 @@ static NSString* LocalizedSheetString(
 			NSString* hay = [[NSString stringWithFormat:@"%s %s %s %s", m.name.c_str(), m.id.c_str(), m.version.c_str(), m.path.c_str()] lowercaseString];
 			if (![hay containsString:qLower]) continue;
 		}
-		if (m.isRecent && !hasQuery && seg == 0) {
-			_recentModels.push_back(m);
+		if (m.isPinned) {
+			_pinnedModels.push_back(m);
+		} else {
+			_filteredModels.push_back(m);
 		}
-		_filteredModels.push_back(m);
 	}
-	_emptyLabel.hidden = !(_recentModels.empty() && _filteredModels.empty());
+	_emptyLabel.hidden = !(_pinnedModels.empty() && _filteredModels.empty());
 	[self.tableView reloadData];
+}
+
+- (void)setPinned:(BOOL)pinned forModelPath:(const std::string&)path {
+	if (casioemu::ios::g_browserCallbacks.setModelPinned) {
+		casioemu::ios::g_browserCallbacks.setModelPinned(path, pinned);
+	}
+	for (auto& entry : _allModels) {
+		if (entry.path == path) {
+			entry.isPinned = pinned;
+			break;
+		}
+	}
+	[self applyFilter];
 }
 
 - (void)updateSearchResultsForSearchController:(UISearchController*)searchController {
 	[self applyFilter];
 }
 
-- (BOOL)hasRecentSection {
-	return !_recentModels.empty();
-}
-
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView {
-	return [self hasRecentSection] ? 2 : 1;
+	return 2;
 }
 
-- (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section {
-	if ([self hasRecentSection] && section == 0) {
-		return LocalizedSheetString(nullptr, "Recently Used", "Gần đây", "最近使用", "最近使用", "최근 사용", "Недавние", "Récents", "Zuletzt verwendet", "Recientes");
+- (UIView*)tableView:(UITableView*)tableView viewForHeaderInSection:(NSInteger)section {
+	CasioCollapsibleTableHeaderView* header = [tableView dequeueReusableHeaderFooterViewWithIdentifier:@"CasioCollapsibleHeader"];
+	if (!header) {
+		header = [[CasioCollapsibleTableHeaderView alloc] initWithReuseIdentifier:@"CasioCollapsibleHeader"];
 	}
-	return LocalizedSheetString(nullptr, "All Models", "Tất cả máy tính", "所有机型", "すべてのモデル", "모든 모델", "Все модели", "Tous les modèles", "Alle Modelle", "Todos los modelos");
+	__weak CasioModelBrowserViewController* weakSelf = self;
+	if (section == 0) {
+		NSString* title = LocalizedSheetString(nullptr, "Pinned", "Đã ghim", "已置顶", "ピン留め", "고정됨", "Закрепленные", "Épinglés", "Angeheftet", "Fijados");
+		[header configureWithTitle:title iconName:@"pin.fill" iconColor:[UIColor systemOrangeColor] count:static_cast<NSInteger>(_pinnedModels.size()) expanded:_pinnedExpanded];
+		header.onToggle = ^{
+			CasioModelBrowserViewController* s = weakSelf;
+			if (!s) return;
+			s->_pinnedExpanded = !s->_pinnedExpanded;
+			[s.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationAutomatic];
+		};
+	} else {
+		NSString* title = LocalizedSheetString(nullptr, "Models", "Máy tính", "机型", "モデル", "모델", "Модели", "Modèles", "Modelle", "Modelos");
+		[header configureWithTitle:title iconName:@"square.grid.2x2" iconColor:[UIColor secondaryLabelColor] count:static_cast<NSInteger>(_filteredModels.size()) expanded:_modelsExpanded];
+		header.onToggle = ^{
+			CasioModelBrowserViewController* s = weakSelf;
+			if (!s) return;
+			s->_modelsExpanded = !s->_modelsExpanded;
+			[s.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationAutomatic];
+		};
+	}
+	return header;
+}
+
+- (CGFloat)tableView:(UITableView*)tableView heightForHeaderInSection:(NSInteger)section {
+	return 36.0;
 }
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
-	if ([self hasRecentSection] && section == 0) {
-		return static_cast<NSInteger>(_recentModels.size());
+	if (section == 0) {
+		return _pinnedExpanded ? static_cast<NSInteger>(_pinnedModels.size()) : 0;
 	}
-	return static_cast<NSInteger>(_filteredModels.size());
+	return _modelsExpanded ? static_cast<NSInteger>(_filteredModels.size()) : 0;
 }
 
 - (const casioemu::ios::NativeModelEntry&)entryForIndexPath:(NSIndexPath*)indexPath {
-	if ([self hasRecentSection] && indexPath.section == 0) {
-		return _recentModels[indexPath.row];
+	if (indexPath.section == 0) {
+		return _pinnedModels[indexPath.row];
 	}
 	return _filteredModels[indexPath.row];
 }
@@ -2821,8 +3018,8 @@ static NSString* LocalizedSheetString(
 	cell.detailTextLabel.text = [parts componentsJoinedByString:@" • "];
 	cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
 
-	cell.imageView.image = [UIImage systemImageNamed:(m.realhw ? @"cpu" : @"function")];
-	cell.imageView.tintColor = m.realhw ? [UIColor systemOrangeColor] : [UIColor systemBlueColor];
+	cell.imageView.image = [UIImage systemImageNamed:(m.isPinned ? @"pin.fill" : (m.realhw ? @"cpu" : @"function"))];
+	cell.imageView.tintColor = (m.isPinned || m.realhw) ? [UIColor systemOrangeColor] : [UIColor systemBlueColor];
 	cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
 	return cell;
 }
@@ -2852,6 +3049,13 @@ static NSString* LocalizedSheetString(
 			    if (casioemu::ios::g_browserCallbacks.launchModel) {
 				    casioemu::ios::g_browserCallbacks.launchModel(m.path);
 			    }
+		    }];
+		    NSString* pinTitle = m.isPinned
+		        ? LocalizedSheetString(nullptr, "Unpin", "Bỏ ghim", "取消置顶", "ピン留め解除", "고정 해제", "Открепить", "Désépingler", "Lösen", "Desfijar")
+		        : LocalizedSheetString(nullptr, "Pin", "Ghim", "置顶", "ピン留め", "고정", "Закрепить", "Épingler", "Anheften", "Fijar");
+		    UIAction* pinAct = [UIAction actionWithTitle:pinTitle image:[UIImage systemImageNamed:(m.isPinned ? @"pin.slash" : @"pin.fill")] identifier:nil handler:^(UIAction* a) {
+			    CasioModelBrowserViewController* strongSelf = weakSelf;
+			    if (strongSelf) [strongSelf setPinned:!m.isPinned forModelPath:m.path];
 		    }];
 
 		    UIAction* editAct = [UIAction actionWithTitle:editTitle image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(UIAction* a) {
@@ -2904,7 +3108,7 @@ static NSString* LocalizedSheetString(
 		    }];
 		    delAct.attributes = UIMenuElementAttributesDestructive;
 
-		    return [UIMenu menuWithTitle:@"" children:@[launchAct, editAct, exportAct, delAct]];
+		    return [UIMenu menuWithTitle:@"" children:@[launchAct, pinAct, editAct, exportAct, delAct]];
 	    }];
 }
 
@@ -2917,6 +3121,26 @@ static NSString* LocalizedSheetString(
 			casioemu::ios::g_browserCallbacks.launchModel(m.path);
 		}
 	}];
+}
+
+- (UISwipeActionsConfiguration*)tableView:(UITableView*)tableView leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath*)indexPath {
+	const auto m = [self entryForIndexPath:indexPath];
+	NSString* pinTitle = m.isPinned
+	    ? LocalizedSheetString(nullptr, "Unpin", "Bỏ ghim", "取消置顶", "ピン留め解除", "고정 해제", "Открепить", "Désépingler", "Lösen", "Desfijar")
+	    : LocalizedSheetString(nullptr, "Pin", "Ghim", "置顶", "ピン留め", "고정", "Закрепить", "Épingler", "Anheften", "Fijar");
+	__weak CasioModelBrowserViewController* weakSelf = self;
+	UIContextualAction* pinAction = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:pinTitle handler:^(UIContextualAction* action, UIView* sourceView, void (^completionHandler)(BOOL)) {
+		CasioModelBrowserViewController* strongSelf = weakSelf;
+		if (strongSelf) {
+			[strongSelf setPinned:!m.isPinned forModelPath:m.path];
+			completionHandler(YES);
+		} else {
+			completionHandler(NO);
+		}
+	}];
+	pinAction.backgroundColor = [UIColor systemOrangeColor];
+	pinAction.image = [UIImage systemImageNamed:(m.isPinned ? @"pin.slash.fill" : @"pin.fill")];
+	return [UISwipeActionsConfiguration configurationWithActions:@[pinAction]];
 }
 
 - (UISwipeActionsConfiguration*)tableView:(UITableView*)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath*)indexPath {
@@ -3012,6 +3236,7 @@ static NSString* LocalizedSheetString(
 
 typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	CasioIpadSidebarFilterAll = 0,
+	CasioIpadSidebarFilterPinned,
 	CasioIpadSidebarFilterRecent,
 	CasioIpadSidebarFilterRealHW,
 	CasioIpadSidebarFilterEmu,
@@ -3034,6 +3259,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 @property (nonatomic, strong) UILabel* nameLabel;
 @property (nonatomic, strong) UILabel* metaLabel;
 @property (nonatomic, strong) UILabel* badgeLabel;
+@property (nonatomic, strong) UIImageView* pinIconView;
 @property (nonatomic, copy) NSString* representedImagePath;
 @end
 
@@ -3071,8 +3297,20 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		_metaLabel.numberOfLines = 1;
 		_metaLabel.translatesAutoresizingMaskIntoConstraints = NO;
 
+		_pinIconView = [[UIImageView alloc] init];
+		UIImageSymbolConfiguration* pinCfg = [UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightBold];
+		_pinIconView.image = [UIImage systemImageNamed:@"pin.fill" withConfiguration:pinCfg];
+		_pinIconView.tintColor = [UIColor whiteColor];
+		_pinIconView.backgroundColor = [UIColor systemOrangeColor];
+		_pinIconView.contentMode = UIViewContentModeCenter;
+		_pinIconView.layer.cornerRadius = 11.0;
+		_pinIconView.clipsToBounds = YES;
+		_pinIconView.hidden = YES;
+		_pinIconView.translatesAutoresizingMaskIntoConstraints = NO;
+
 		[self.contentView addSubview:_thumbView];
 		[self.contentView addSubview:_badgeLabel];
+		[self.contentView addSubview:_pinIconView];
 		[self.contentView addSubview:_nameLabel];
 		[self.contentView addSubview:_metaLabel];
 
@@ -3081,6 +3319,11 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			[_thumbView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor],
 			[_thumbView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
 			[_thumbView.heightAnchor constraintEqualToAnchor:self.contentView.heightAnchor multiplier:0.66],
+
+			[_pinIconView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
+			[_pinIconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:8.0],
+			[_pinIconView.widthAnchor constraintEqualToConstant:22.0],
+			[_pinIconView.heightAnchor constraintEqualToConstant:22.0],
 
 			[_badgeLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
 			[_badgeLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-8.0],
@@ -3122,7 +3365,10 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 @implementation CasioIpadModelGridViewController {
 	std::vector<casioemu::ios::NativeModelEntry> _allModels;
+	std::vector<casioemu::ios::NativeModelEntry> _pinnedModels;
 	std::vector<casioemu::ios::NativeModelEntry> _filteredModels;
+	BOOL _pinnedExpanded;
+	BOOL _modelsExpanded;
 	UISearchController* _searchController;
 	UILabel* _emptyLabel;
 	NSCache<NSString*, UIImage*>* _thumbCache;
@@ -3132,12 +3378,15 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 - (instancetype)init {
 	UICollectionViewFlowLayout* layout = [[UICollectionViewFlowLayout alloc] init];
-	layout.sectionInset = UIEdgeInsetsMake(16.0, 16.0, 24.0, 16.0);
+	layout.sectionInset = UIEdgeInsetsMake(8.0, 16.0, 20.0, 16.0);
 	layout.minimumInteritemSpacing = 14.0;
 	layout.minimumLineSpacing = 14.0;
+	layout.headerReferenceSize = CGSizeMake(0.0, 44.0);
 	self = [super initWithCollectionViewLayout:layout];
 	if (self) {
 		_activeFilter = CasioIpadSidebarFilterAll;
+		_pinnedExpanded = YES;
+		_modelsExpanded = YES;
 		_thumbCache = [[NSCache alloc] init];
 		_thumbCache.countLimit = 80;
 		_thumbQueue = dispatch_queue_create("com.casioemu.ipad.thumbs", DISPATCH_QUEUE_CONCURRENT);
@@ -3150,6 +3399,9 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	self.collectionView.backgroundColor = [UIColor systemGroupedBackgroundColor];
 	self.collectionView.alwaysBounceVertical = YES;
 	[self.collectionView registerClass:[CasioIpadModelGridCell class] forCellWithReuseIdentifier:@"CasioIpadModelGridCell"];
+	[self.collectionView registerClass:[CasioIpadCollapsibleSectionHeaderView class]
+	          forSupplementaryViewOfKind:UICollectionElementKindSectionHeader
+	                 withReuseIdentifier:@"CasioIpadCollapsibleHeader"];
 
 	_searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
 	_searchController.searchResultsUpdater = self;
@@ -3285,6 +3537,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 - (BOOL)model:(const casioemu::ios::NativeModelEntry&)m matchesFilter:(CasioIpadSidebarFilter)f {
 	switch (f) {
 		case CasioIpadSidebarFilterAll: return YES;
+		case CasioIpadSidebarFilterPinned: return m.isPinned;
 		case CasioIpadSidebarFilterRecent: return m.isRecent;
 		case CasioIpadSidebarFilterRealHW: return m.realhw;
 		case CasioIpadSidebarFilterEmu: return !m.realhw;
@@ -3323,6 +3576,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (void)applyFilter {
+	_pinnedModels.clear();
 	_filteredModels.clear();
 	NSString* q = _searchController.searchBar.text ?: @"";
 	NSString* qLower = [q lowercaseString];
@@ -3334,18 +3588,89 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			NSString* hay = [[NSString stringWithFormat:@"%s %s %s %s", m.name.c_str(), m.id.c_str(), m.version.c_str(), m.type.c_str()] lowercaseString];
 			if (![hay containsString:qLower]) continue;
 		}
-		_filteredModels.push_back(m);
+		if (m.isPinned) {
+			_pinnedModels.push_back(m);
+		} else {
+			_filteredModels.push_back(m);
+		}
 	}
-	_emptyLabel.hidden = !_filteredModels.empty();
+	_emptyLabel.hidden = !(_pinnedModels.empty() && _filteredModels.empty());
 	[self.collectionView reloadData];
+}
+
+- (void)setPinned:(BOOL)pinned forModelPath:(const std::string&)path {
+	if (casioemu::ios::g_browserCallbacks.setModelPinned) {
+		casioemu::ios::g_browserCallbacks.setModelPinned(path, pinned);
+	}
+	for (auto& entry : _allModels) {
+		if (entry.path == path) {
+			entry.isPinned = pinned;
+			break;
+		}
+	}
+	[self applyFilter];
+	if (self.onModelsUpdated) self.onModelsUpdated();
+}
+
+- (const casioemu::ios::NativeModelEntry&)entryForIndexPath:(NSIndexPath*)indexPath {
+	if (indexPath.section == 0) {
+		return _pinnedModels[indexPath.item];
+	}
+	return _filteredModels[indexPath.item];
 }
 
 - (void)updateSearchResultsForSearchController:(UISearchController*)searchController {
 	[self applyFilter];
 }
 
+- (NSInteger)numberOfSectionsInCollectionView:(UICollectionView*)collectionView {
+	return 2;
+}
+
 - (NSInteger)collectionView:(UICollectionView*)collectionView numberOfItemsInSection:(NSInteger)section {
-	return static_cast<NSInteger>(_filteredModels.size());
+	if (section == 0) {
+		return _pinnedExpanded ? static_cast<NSInteger>(_pinnedModels.size()) : 0;
+	}
+	return _modelsExpanded ? static_cast<NSInteger>(_filteredModels.size()) : 0;
+}
+
+- (UICollectionReusableView*)collectionView:(UICollectionView*)collectionView viewForSupplementaryElementOfKind:(NSString*)kind atIndexPath:(NSIndexPath*)indexPath {
+	if (![kind isEqualToString:UICollectionElementKindSectionHeader]) {
+		return [[UICollectionReusableView alloc] init];
+	}
+	CasioIpadCollapsibleSectionHeaderView* header = [collectionView dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:@"CasioIpadCollapsibleHeader" forIndexPath:indexPath];
+	__weak CasioIpadModelGridViewController* weakSelf = self;
+	if (indexPath.section == 0) {
+		NSString* title = LocalizedSheetString(nullptr, "Pinned", "Đã ghim", "已置顶", "ピン留め", "고정됨", "Закрепленные", "Épinglés", "Angeheftet", "Fijados");
+		[header configureWithTitle:title iconName:@"pin.fill" iconColor:[UIColor systemOrangeColor] count:static_cast<NSInteger>(_pinnedModels.size()) expanded:_pinnedExpanded];
+		header.onToggle = ^{
+			CasioIpadModelGridViewController* s = weakSelf;
+			if (!s) return;
+			s->_pinnedExpanded = !s->_pinnedExpanded;
+			[s.collectionView reloadSections:[NSIndexSet indexSetWithIndex:0]];
+		};
+	} else {
+		NSString* title = LocalizedSheetString(nullptr, "Models", "Máy tính", "机型", "モデル", "모델", "Модели", "Modèles", "Modelle", "Modelos");
+		[header configureWithTitle:title iconName:@"square.grid.2x2" iconColor:[UIColor secondaryLabelColor] count:static_cast<NSInteger>(_filteredModels.size()) expanded:_modelsExpanded];
+		header.onToggle = ^{
+			CasioIpadModelGridViewController* s = weakSelf;
+			if (!s) return;
+			s->_modelsExpanded = !s->_modelsExpanded;
+			[s.collectionView reloadSections:[NSIndexSet indexSetWithIndex:1]];
+		};
+	}
+	return header;
+}
+
+- (CGSize)collectionView:(UICollectionView*)collectionView layout:(UICollectionViewLayout*)collectionViewLayout referenceSizeForHeaderInSection:(NSInteger)section {
+	return CGSizeMake(collectionView.bounds.size.width, 44.0);
+}
+
+- (UIEdgeInsets)collectionView:(UICollectionView*)collectionView layout:(UICollectionViewLayout*)collectionViewLayout insetForSectionAtIndex:(NSInteger)section {
+	BOOL hasItems = (section == 0)
+	    ? (_pinnedExpanded && !_pinnedModels.empty())
+	    : (_modelsExpanded && !_filteredModels.empty());
+	return hasItems ? UIEdgeInsetsMake(6.0, 16.0, 18.0, 16.0) : UIEdgeInsetsMake(0.0, 16.0, 6.0, 16.0);
 }
 
 - (CGSize)collectionView:(UICollectionView*)collectionView layout:(UICollectionViewLayout*)collectionViewLayout sizeForItemAtIndexPath:(NSIndexPath*)indexPath {
@@ -3360,7 +3685,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 - (UICollectionViewCell*)collectionView:(UICollectionView*)collectionView cellForItemAtIndexPath:(NSIndexPath*)indexPath {
 	CasioIpadModelGridCell* cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"CasioIpadModelGridCell" forIndexPath:indexPath];
-	const auto& m = _filteredModels[indexPath.item];
+	const auto& m = [self entryForIndexPath:indexPath];
+	cell.pinIconView.hidden = !m.isPinned;
 	cell.nameLabel.text = [NSString stringWithUTF8String:m.name.c_str()] ?: @"Model";
 	NSMutableArray<NSString*>* parts = [NSMutableArray array];
 	if (!m.type.empty()) [parts addObject:[NSString stringWithUTF8String:m.type.c_str()]];
@@ -3402,14 +3728,14 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (void)collectionView:(UICollectionView*)collectionView didSelectItemAtIndexPath:(NSIndexPath*)indexPath {
-	std::string path = _filteredModels[indexPath.item].path;
+	std::string path = [self entryForIndexPath:indexPath].path;
 	if (casioemu::ios::g_browserCallbacks.launchModel) {
 		casioemu::ios::g_browserCallbacks.launchModel(path);
 	}
 }
 
 - (UIContextMenuConfiguration*)collectionView:(UICollectionView*)collectionView contextMenuConfigurationForItemAtIndexPath:(NSIndexPath*)indexPath point:(CGPoint)point {
-	const auto m = _filteredModels[indexPath.item];
+	const auto m = [self entryForIndexPath:indexPath];
 	__weak CasioIpadModelGridViewController* weakSelf = self;
 	return [UIContextMenuConfiguration configurationWithIdentifier:indexPath
 	    previewProvider:^UIViewController*() {
@@ -3423,6 +3749,13 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 		    UIAction* launchAct = [UIAction actionWithTitle:launchTitle image:[UIImage systemImageNamed:@"play.fill"] identifier:nil handler:^(UIAction* a) {
 			    if (casioemu::ios::g_browserCallbacks.launchModel) casioemu::ios::g_browserCallbacks.launchModel(m.path);
+		    }];
+		    NSString* pinTitle = m.isPinned
+		        ? LocalizedSheetString(nullptr, "Unpin", "Bỏ ghim", "取消置顶", "ピン留め解除", "고정 해제", "Открепить", "Désépingler", "Lösen", "Desfijar")
+		        : LocalizedSheetString(nullptr, "Pin", "Ghim", "置顶", "ピン留め", "고정", "Закрепить", "Épingler", "Anheften", "Fijar");
+		    UIAction* pinAct = [UIAction actionWithTitle:pinTitle image:[UIImage systemImageNamed:(m.isPinned ? @"pin.slash" : @"pin.fill")] identifier:nil handler:^(UIAction* a) {
+			    CasioIpadModelGridViewController* strongSelf = weakSelf;
+			    if (strongSelf) [strongSelf setPinned:!m.isPinned forModelPath:m.path];
 		    }];
 		    UIAction* editAct = [UIAction actionWithTitle:editTitle image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(UIAction* a) {
 			    CasioIpadModelGridViewController* strongSelf = weakSelf;
@@ -3459,7 +3792,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			    [strongSelf presentViewController:alert animated:YES completion:nil];
 		    }];
 		    delAct.attributes = UIMenuElementAttributesDestructive;
-		    return [UIMenu menuWithTitle:@"" children:@[launchAct, editAct, exportAct, delAct]];
+		    return [UIMenu menuWithTitle:@"" children:@[launchAct, pinAct, editAct, exportAct, delAct]];
 	    }];
 }
 
@@ -3574,7 +3907,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
-	return (section == 0) ? 4 : static_cast<NSInteger>(_hwItems.count);
+	return (section == 0) ? 5 : static_cast<NSInteger>(_hwItems.count);
 }
 
 - (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)indexPath {
@@ -3589,9 +3922,10 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	if (indexPath.section == 0) {
 		switch (indexPath.row) {
 			case 0: title = @"All Models"; icon = @"square.grid.2x2"; break;
-			case 1: title = @"Recently Used"; icon = @"clock"; break;
-			case 2: title = @"Real HW"; icon = @"cpu"; break;
-			case 3: title = @"Emu"; icon = @"function"; break;
+			case 1: title = @"Pinned"; icon = @"pin.fill"; break;
+			case 2: title = @"Recently Used"; icon = @"clock"; break;
+			case 3: title = @"Real HW"; icon = @"cpu"; break;
+			case 4: title = @"Emu"; icon = @"function"; break;
 		}
 		cnt = self.gridVC ? [self.gridVC countForFilter:static_cast<CasioIpadSidebarFilter>(indexPath.row)] : 0;
 	} else {
