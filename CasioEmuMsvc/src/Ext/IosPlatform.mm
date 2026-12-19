@@ -709,7 +709,7 @@ static NSString* LocalizedSheetString(
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
 	NSInteger sec = [self logicalSection:section];
-	if (sec == 0) return 4;
+	if (sec == 0) return 6;
 	if (sec == 1) return static_cast<NSInteger>(casioemu::ios::g_toolCallbacks.toolNames.size());
 	return 2;
 }
@@ -741,9 +741,15 @@ static NSString* LocalizedSheetString(
 		} else if (indexPath.row == 2) {
 			cell.textLabel.text = LocalizedSheetString(nullptr, "Reset Calculator", "Đặt lại máy tính", "重置计算器", "電卓をリセット", "계산기 재설정", "Сбросить калькулятор", "Réinitialiser la calculatrice", "Rechner zurücksetzen", "Reiniciar calculadora");
 			cell.imageView.image = [UIImage systemImageNamed:@"arrow.counterclockwise"];
-		} else {
+		} else if (indexPath.row == 3) {
 			cell.textLabel.text = LocalizedSheetString("ScreenshotBtn", "Screenshot", "Chụp màn hình", "截屏", "スクリーンショット", "스크린샷", "Снимок экрана", "Capture d'écran", "Screenshot", "Captura de pantalla");
 			cell.imageView.image = [UIImage systemImageNamed:@"camera.fill"];
+		} else if (indexPath.row == 4) {
+			cell.textLabel.text = LocalizedSheetString(nullptr, "Quick Save State", "Lưu nhanh trạng thái", "快速存档", "クイックセーブ", "빠른 저장", "Быстрое сохранение", "Sauvegarde rapide", "Schnellspeichern", "Guardado rápido");
+			cell.imageView.image = SafeSystemImage(@"tray.and.arrow.down.fill", @"square.and.arrow.down.fill");
+		} else {
+			cell.textLabel.text = LocalizedSheetString(nullptr, "Quick Load State", "Tải nhanh trạng thái", "快速读档", "クイックロード", "빠른 불러오기", "Быстрая загрузка", "Chargement rapide", "Schnellladen", "Carga rápida");
+			cell.imageView.image = SafeSystemImage(@"tray.and.arrow.up.fill", @"square.and.arrow.up.fill");
 		}
 	} else if (sec == 1) {
 		int idx = static_cast<int>(indexPath.row);
@@ -784,6 +790,24 @@ static NSString* LocalizedSheetString(
 			[self dismissViewControllerAnimated:YES completion:^{
 				casioemu::ios::g_toolCallbacks.takeScreenshot();
 			}];
+		} else if (indexPath.row == 4 && casioemu::ios::g_toolCallbacks.quickSaveState) {
+			bool ok = casioemu::ios::g_toolCallbacks.quickSaveState();
+			UIAlertController* alert = [UIAlertController alertControllerWithTitle:(ok ? @"State Saved" : @"Save Failed")
+			                                                              message:(ok ? @"Saved to Quick Slot 1." : @"Could not save snapshot.")
+			                                                       preferredStyle:UIAlertControllerStyleAlert];
+			[alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+			[self presentViewController:alert animated:YES completion:nil];
+		} else if (indexPath.row == 5 && casioemu::ios::g_toolCallbacks.quickLoadState) {
+			bool ok = casioemu::ios::g_toolCallbacks.quickLoadState();
+			if (ok) {
+				[self dismissViewControllerAnimated:YES completion:nil];
+			} else {
+				UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"No Quick Save"
+				                                                              message:@"Save a state first before loading."
+				                                                       preferredStyle:UIAlertControllerStyleAlert];
+				[alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+				[self presentViewController:alert animated:YES completion:nil];
+			}
 		}
 	} else if (sec == 1) {
 		int idx = static_cast<int>(indexPath.row);
@@ -864,7 +888,7 @@ static NSString* LocalizedSheetString(
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
 	if (section == 0) return 3;
-	if (section == 1) return 8;
+	if (section == 1) return 9;
 	return static_cast<NSInteger>(_languages.count);
 }
 
@@ -963,12 +987,15 @@ static NSString* LocalizedSheetString(
 			btn.menu = [UIMenu menuWithTitle:@"" children:@[iphoneAct, ipadAct, classicAct]];
 			btn.showsMenuAsPrimaryAction = YES;
 			cell.accessoryView = btn;
-		} else {
+		} else if (indexPath.row == 7) {
 			cell.textLabel.text = LocalizedSheetString(nullptr, "Disable Audio Stream", "Tắt luồng âm thanh", "禁用音频流", "オーディオストリームを無効化", "오디오 스트림 비활성화", "Отключить аудиопоток", "Désactiver le flux audio", "Audiostream deaktivieren", "Desactivar flujo de audio");
 			UISwitch* sw = [[UISwitch alloc] init];
 			sw.on = settings.disableAudioStream;
 			[sw addTarget:self action:@selector(onToggleDisableAudio:) forControlEvents:UIControlEventValueChanged];
 			cell.accessoryView = sw;
+		} else {
+			cell.textLabel.text = LocalizedSheetString(nullptr, "Diagnostics & Logs", "Nhật ký & chẩn đoán", "诊断与日志", "診断とログ", "진단 및 로그", "Журналы и диагностика", "Journaux et diagnostics", "Diagnose & Protokolle", "Diagnóstico y registros");
+			cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
 		}
 	} else {
 		NSArray<NSString*>* item = _languages[indexPath.row];
@@ -1037,6 +1064,53 @@ static NSString* LocalizedSheetString(
 	auto& tm = ThemeManager::Instance();
 	tm.Settings().limitEmuSpeed = sender.isOn;
 	tm.SaveSettings();
+}
+
+- (void)presentLogViewer {
+	NSMutableString* logText = [NSMutableString string];
+	NSString* docs = [NSString stringWithUTF8String:casioemu::ios::GetDocumentsPath().c_str()];
+	[logText appendFormat:@"nX-U8EmuiOS Diagnostics\n"];
+	[logText appendFormat:@"iOS: %@\n", [UIDevice currentDevice].systemVersion];
+	[logText appendFormat:@"Device: %@\n", [UIDevice currentDevice].model];
+	[logText appendFormat:@"Documents: %@\n\n", docs ?: @"(nil)"];
+	if (casioemu::ios::g_browserCallbacks.getModels) {
+		auto models = casioemu::ios::g_browserCallbacks.getModels();
+		size_t pinnedCount = 0;
+		for (const auto& m : models) if (m.isPinned) ++pinnedCount;
+		[logText appendFormat:@"Models: %zu (Pinned: %zu)\n", models.size(), pinnedCount];
+	}
+	NSArray<NSString*>* files = @[@"pinned_models.json", @"update-check.json", @"model_aliases.json"];
+	for (NSString* fn in files) {
+		NSString* fp = [docs stringByAppendingPathComponent:fn];
+		NSString* content = [NSString stringWithContentsOfFile:fp encoding:NSUTF8StringEncoding error:nil];
+		if (content.length > 0) {
+			[logText appendFormat:@"\n--- %@ ---\n%@\n", fn, content];
+		}
+	}
+	UIViewController* vc = [[UIViewController alloc] init];
+	vc.title = LocalizedSheetString(nullptr, "Diagnostics & Logs", "Nhật ký & chẩn đoán", "诊断与日志", "診断とログ", "진단 및 로그", "Журналы и диагностика", "Journaux et diagnostics", "Diagnose & Protokolle", "Diagnóstico y registros");
+	vc.view.backgroundColor = [UIColor systemBackgroundColor];
+	UITextView* tv = [[UITextView alloc] initWithFrame:vc.view.bounds];
+	tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+	tv.editable = NO;
+	tv.font = [UIFont monospacedSystemFontOfSize:12.0 weight:UIFontWeightRegular];
+	tv.text = logText;
+	[vc.view addSubview:tv];
+	vc.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+	    initWithBarButtonSystemItem:UIBarButtonSystemItemAction
+	                         target:self
+	                         action:@selector(onShareDiagnostics)];
+	[[NSUserDefaults standardUserDefaults] setObject:logText forKey:@"CasioLastDiagText"];
+	[self.navigationController pushViewController:vc animated:YES];
+}
+
+- (void)onShareDiagnostics {
+	NSString* text = [[NSUserDefaults standardUserDefaults] stringForKey:@"CasioLastDiagText"] ?: @"";
+	UIActivityViewController* avc = [[UIActivityViewController alloc] initWithActivityItems:@[text] applicationActivities:nil];
+	if (avc.popoverPresentationController) {
+		avc.popoverPresentationController.barButtonItem = self.navigationController.topViewController.navigationItem.rightBarButtonItem;
+	}
+	[self presentViewController:avc animated:YES completion:nil];
 }
 
 - (void)onToggleDisableAudio:(UISwitch*)sender {
@@ -1112,6 +1186,8 @@ static NSString* LocalizedSheetString(
 		} else {
 			[self presentBackgroundPicker];
 		}
+	} else if (indexPath.section == 1 && indexPath.row == 8) {
+		[self presentLogViewer];
 	} else if (indexPath.section == 2) {
 		NSString* code = _languages[indexPath.row][0];
 		std::string codeStr = [code UTF8String];
@@ -2906,7 +2982,31 @@ static NSString* LocalizedSheetString(
 	           target:self
 	           action:@selector(onTapOnline)];
 	self.navigationItem.leftBarButtonItem = onlineBtn;
-	self.navigationItem.rightBarButtonItems = @[addBtn, settingsBtn];
+	__weak CasioModelBrowserViewController* weakSortSelf = self;
+	NSInteger savedSort = [[NSUserDefaults standardUserDefaults] integerForKey:@"CasioModelSortOrder"];
+	UIAction* sortName = [UIAction actionWithTitle:@"Name (A–Z)" image:[UIImage systemImageNamed:@"textformat"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"CasioModelSortOrder"];
+		CasioModelBrowserViewController* s = weakSortSelf;
+		if (s) { [s applyFilter]; }
+	}];
+	sortName.state = (savedSort == 0) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIAction* sortType = [UIAction actionWithTitle:@"Hardware Type" image:[UIImage systemImageNamed:@"cpu"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"CasioModelSortOrder"];
+		CasioModelBrowserViewController* s = weakSortSelf;
+		if (s) { [s applyFilter]; }
+	}];
+	sortType.state = (savedSort == 1) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIAction* sortRecent = [UIAction actionWithTitle:@"Recent First" image:[UIImage systemImageNamed:@"clock"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:2 forKey:@"CasioModelSortOrder"];
+		CasioModelBrowserViewController* s = weakSortSelf;
+		if (s) { [s applyFilter]; }
+	}];
+	sortRecent.state = (savedSort == 2) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIMenu* sortMenu = [UIMenu menuWithTitle:@"Sort Models" children:@[sortName, sortType, sortRecent]];
+	UIBarButtonItem* sortBtn = [[UIBarButtonItem alloc]
+	    initWithImage:[UIImage systemImageNamed:@"arrow.up.arrow.down"]
+	             menu:sortMenu];
+	self.navigationItem.rightBarButtonItems = @[addBtn, sortBtn, settingsBtn];
 
 	auto& settings = ThemeManager::Instance().Settings();
 	if (settings.followSystemTheme) {
@@ -3053,6 +3153,16 @@ static NSString* LocalizedSheetString(
 			_filteredModels.push_back(m);
 		}
 	}
+	NSInteger sortMode = [[NSUserDefaults standardUserDefaults] integerForKey:@"CasioModelSortOrder"];
+	auto cmpModel = [sortMode](const casioemu::ios::NativeModelEntry& a, const casioemu::ios::NativeModelEntry& b) {
+		if (sortMode == 1) {
+			if (a.type != b.type) return a.type < b.type;
+		} else if (sortMode == 2) {
+			if (a.isRecent != b.isRecent) return a.isRecent > b.isRecent;
+		}
+		return a.name < b.name;
+	};
+	std::sort(_filteredModels.begin(), _filteredModels.end(), cmpModel);
 	_emptyLabel.hidden = !(_pinnedModels.empty() && _filteredModels.empty());
 	[self.tableView reloadData];
 }
@@ -3156,6 +3266,34 @@ static NSString* LocalizedSheetString(
 	if (casioemu::ios::g_browserCallbacks.launchModel) {
 		casioemu::ios::g_browserCallbacks.launchModel(path);
 	}
+}
+
+- (BOOL)tableView:(UITableView*)tableView canMoveRowAtIndexPath:(NSIndexPath*)indexPath {
+	return (indexPath.section == 0 && _pinnedModels.size() > 1);
+}
+
+- (NSIndexPath*)tableView:(UITableView*)tableView targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath*)sourceIndexPath toProposedIndexPath:(NSIndexPath*)proposedDestinationIndexPath {
+	if (proposedDestinationIndexPath.section != 0) {
+		return [NSIndexPath indexPathForRow:MAX(0, (NSInteger)_pinnedModels.size() - 1) inSection:0];
+	}
+	return proposedDestinationIndexPath;
+}
+
+- (void)tableView:(UITableView*)tableView moveRowAtIndexPath:(NSIndexPath*)sourceIndexPath toIndexPath:(NSIndexPath*)destinationIndexPath {
+	if (sourceIndexPath.section != 0 || destinationIndexPath.section != 0) return;
+	if (sourceIndexPath.row == destinationIndexPath.row) return;
+	if (sourceIndexPath.row < 0 || sourceIndexPath.row >= static_cast<NSInteger>(_pinnedModels.size())) return;
+	if (destinationIndexPath.row < 0 || destinationIndexPath.row >= static_cast<NSInteger>(_pinnedModels.size())) return;
+	auto moved = _pinnedModels[static_cast<size_t>(sourceIndexPath.row)];
+	_pinnedModels.erase(_pinnedModels.begin() + sourceIndexPath.row);
+	_pinnedModels.insert(_pinnedModels.begin() + destinationIndexPath.row, std::move(moved));
+	std::vector<std::string> orderedPaths;
+	orderedPaths.reserve(_pinnedModels.size());
+	for (const auto& m : _pinnedModels) orderedPaths.push_back(m.path);
+	if (casioemu::ios::g_browserCallbacks.setPinnedOrder) {
+		casioemu::ios::g_browserCallbacks.setPinnedOrder(orderedPaths);
+	}
+	SyncPinnedShortcutsFromModels();
 }
 
 - (UIContextMenuConfiguration*)tableView:(UITableView*)tableView contextMenuConfigurationForRowAtIndexPath:(NSIndexPath*)indexPath point:(CGPoint)point {
@@ -4297,6 +4435,30 @@ void UpdateIpadStudioSplitOverlay(bool studioActive) {
 		g_ipadSplitDivider.frame = CGRectMake(x - 12.0, y, 24.0, h);
 		[hostView bringSubviewToFront:g_ipadSplitDivider];
 	});
+}
+
+void ShowKeyboardShortcutsSheet() {
+	@autoreleasepool {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			UIWindow* keyWindow = FindKeyUIWindow();
+			if (!keyWindow || !keyWindow.rootViewController) return;
+			UIViewController* rootVC = keyWindow.rootViewController;
+			while (rootVC.presentedViewController) rootVC = rootVC.presentedViewController;
+			NSString* msg =
+			    @"Cmd + R  —  Reset Calculator\n"
+			    @"Cmd + P  —  Pause / Resume\n"
+			    @"Cmd + S  —  Take Screenshot\n"
+			    @"Cmd + O  —  Return to Model Menu\n"
+			    @"Cmd + D  —  Toggle First Debug Window\n"
+			    @"Cmd + 1 / 2 / 3  —  1x / 2x / 4x Speed\n"
+			    @"Cmd + /  —  Show This Sheet";
+			UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Keyboard Shortcuts"
+			                                                              message:msg
+			                                                       preferredStyle:UIAlertControllerStyleAlert];
+			[alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+			[rootVC presentViewController:alert animated:YES completion:nil];
+		});
+	}
 }
 
 void RefreshIpadQuickPill() {

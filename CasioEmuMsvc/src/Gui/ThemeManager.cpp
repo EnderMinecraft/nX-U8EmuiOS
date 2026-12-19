@@ -583,20 +583,47 @@ ImVec4 ThemeManager::ExtractDominantColor(SDL_Texture* texture, SDL_Renderer* re
 	if (!texture)
 		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
 
-	// Query texture format and size
-	Uint32 format;
-	int w, h;
-	SDL_QueryTexture(texture, &format, nullptr, &w, &h);
-
-	// Create a temporary surface to read pixels
-	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
-	if (!surface)
+	if (!renderer)
 		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
 
-	// Render texture to surface
-	SDL_SetRenderTarget(renderer, texture);
-	SDL_RenderReadPixels(renderer, nullptr, surface->format->format, surface->pixels, surface->pitch);
-	SDL_SetRenderTarget(renderer, nullptr);
+	// Query texture size
+	int srcW = 0, srcH = 0;
+	if (SDL_QueryTexture(texture, nullptr, nullptr, &srcW, &srcH) != 0 || srcW <= 0 || srcH <= 0)
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+
+	// Render into a small SDL_TEXTUREACCESS_TARGET texture because bg_txt is static
+	// (calling SDL_SetRenderTarget on a static texture fails on Metal, causing
+	// SDL_RenderReadPixels to read the full screen framebuffer past surface->pixels).
+	constexpr int kSampleSize = 64;
+	const int w = std::min(srcW, kSampleSize);
+	const int h = std::min(srcH, kSampleSize);
+	SDL_Texture* target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+	if (!target)
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+
+	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+	if (!surface) {
+		SDL_DestroyTexture(target);
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+	}
+
+	SDL_Texture* prevTarget = SDL_GetRenderTarget(renderer);
+	bool readOk = false;
+	if (SDL_SetRenderTarget(renderer, target) == 0) {
+		SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+		SDL_RenderClear(renderer);
+		SDL_Rect dst{0, 0, w, h};
+		if (SDL_RenderCopy(renderer, texture, nullptr, &dst) == 0 &&
+		    SDL_RenderReadPixels(renderer, &dst, surface->format->format, surface->pixels, surface->pitch) == 0) {
+			readOk = true;
+		}
+	}
+	SDL_SetRenderTarget(renderer, prevTarget);
+	SDL_DestroyTexture(target);
+	if (!readOk) {
+		SDL_FreeSurface(surface);
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+	}
 
 	// Sample pixels and build hue histogram
 	std::map<int, int> hueHistogram;				   // hue bucket (0-35) -> count

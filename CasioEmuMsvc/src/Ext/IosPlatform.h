@@ -17,6 +17,8 @@ namespace casioemu::ios {
 		std::function<int()> getSpeedMode;
 		std::function<void()> cycleSpeedMode;
 		std::function<void()> takeScreenshot;
+		std::function<bool()> quickSaveState;
+		std::function<bool()> quickLoadState;
 	};
 
 	std::string GetDocumentsPath();
@@ -43,6 +45,7 @@ namespace casioemu::ios {
 	void SetIpadCalcDockMode(int mode);
 	void UpdateIpadStudioSplitOverlay(bool studioActive);
 	void RefreshIpadQuickPill();
+	void ShowKeyboardShortcutsSheet();
 
 	// Keyboard accessory toolbar (Copy / Paste / Done / arrows) shown above the
 	// software keyboard while ImGui owns text input. Safe to call more than once.
@@ -133,6 +136,7 @@ namespace casioemu::ios {
 		std::function<void(const std::string& folderPath)> importFolderAtPath;
 		std::function<bool(const std::string& path)> deleteModel;
 		std::function<void(const std::string& path, bool pinned)> setModelPinned;
+		std::function<void(const std::vector<std::string>& orderedPaths)> setPinnedOrder;
 		std::function<NativeOnlineState()> getOnlineState;
 		std::function<void(const std::string& apiUrl)> onlineLogin;
 		std::function<void()> onlineLogout;

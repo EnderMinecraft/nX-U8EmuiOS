@@ -19,6 +19,7 @@
 #include "RendererBackend.h"
 #ifdef CASIOEMU_IOS
 #include "IosPlatform.h"
+#include "Snapshot.h"
 static casioemu::ios::NativeToolMenuCallbacks g_iosToolCallbacks;
 static bool g_hasIosToolCallbacks = false;
 #endif
@@ -662,6 +663,31 @@ CodeViewer* test_gui(bool* guiCreated, SDL_Window* wnd, SDL_Renderer* rnd) {
 		};
 		cb.takeScreenshot = []() {
 			if (m_emu) m_emu->screenshot_requested.store(true);
+		};
+		cb.quickSaveState = []() -> bool {
+			if (!m_emu) return false;
+			try {
+				SnapshotManager mgr;
+				mgr.SaveSnapshot(*m_emu, 0, "Quick Save", false);
+				mgr.ExportAll(m_emu->GetModelFilePath("quick_slot_1.snapshot"));
+				return true;
+			} catch (...) {
+				return false;
+			}
+		};
+		cb.quickLoadState = []() -> bool {
+			if (!m_emu) return false;
+			try {
+				const auto path = m_emu->GetModelFilePath("quick_slot_1.snapshot");
+				if (!std::filesystem::exists(path)) return false;
+				SnapshotManager mgr;
+				mgr.ImportFromFile(path);
+				if (mgr.Nodes.empty()) return false;
+				mgr.LoadSnapshot(*m_emu, mgr.Nodes.back().Id);
+				return true;
+			} catch (...) {
+				return false;
+			}
 		};
 		g_iosToolCallbacks = cb;
 		g_hasIosToolCallbacks = true;

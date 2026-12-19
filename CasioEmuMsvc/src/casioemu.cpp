@@ -676,6 +676,9 @@ int main(int argc, char* argv[]) {
 					emulator.speed_mode.store(2, std::memory_order_relaxed);
 					casioemu::ios::RefreshIpadQuickPill();
 					break;
+				case SDLK_SLASH:
+					casioemu::ios::ShowKeyboardShortcutsSheet();
+					break;
 				default:
 					handledCmd = false;
 					break;

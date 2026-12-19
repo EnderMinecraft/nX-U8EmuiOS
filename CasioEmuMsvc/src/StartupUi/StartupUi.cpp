@@ -794,7 +794,7 @@ namespace casioemu {
 		std::vector<Model> models;
 		std::map<std::string, std::string> model_aliases;
 		std::map<std::string, std::string> model_clock_overrides;
-		std::set<std::string> pinned_models;
+		std::vector<std::string> pinned_models;
 
 		void LoadModelAliases() {
 			model_aliases.clear();
@@ -859,7 +859,10 @@ namespace casioemu {
 				if (j.is_array()) {
 					for (const auto& item : j) {
 						if (item.is_string()) {
-							pinned_models.insert(item.get<std::string>());
+							const std::string k = item.get<std::string>();
+							if (!k.empty() && std::find(pinned_models.begin(), pinned_models.end(), k) == pinned_models.end()) {
+								pinned_models.push_back(k);
+							}
 						}
 					}
 				}
@@ -878,17 +881,44 @@ namespace casioemu {
 		}
 
 		bool IsModelPinned(const std::filesystem::path& path) const {
-			return pinned_models.count(path.filename().string()) > 0;
+			const std::string key = path.filename().string();
+			return std::find(pinned_models.begin(), pinned_models.end(), key) != pinned_models.end();
+		}
+
+		int PinnedOrderIndex(const std::filesystem::path& path) const {
+			const std::string key = path.filename().string();
+			auto it = std::find(pinned_models.begin(), pinned_models.end(), key);
+			return (it == pinned_models.end()) ? -1 : static_cast<int>(std::distance(pinned_models.begin(), it));
 		}
 
 		void SetModelPinned(const std::filesystem::path& path, bool pinned) {
 			const std::string key = path.filename().string();
 			if (key.empty()) return;
+			auto it = std::find(pinned_models.begin(), pinned_models.end(), key);
 			if (pinned) {
-				pinned_models.insert(key);
+				if (it == pinned_models.end()) pinned_models.push_back(key);
 			} else {
-				pinned_models.erase(key);
+				if (it != pinned_models.end()) pinned_models.erase(it);
 			}
+			SavePinnedModels();
+		}
+
+		void SetPinnedOrder(const std::vector<std::string>& orderedPaths) {
+			std::vector<std::string> next;
+			next.reserve(orderedPaths.size());
+			for (const auto& p : orderedPaths) {
+				const std::string key = std::filesystem::path(p).filename().string();
+				if (!key.empty() && std::find(next.begin(), next.end(), key) == next.end()) {
+					next.push_back(key);
+				}
+			}
+			// Preserve any pinned entries not present in orderedPaths (e.g. currently filtered out)
+			for (const auto& existing : pinned_models) {
+				if (std::find(next.begin(), next.end(), existing) == next.end()) {
+					next.push_back(existing);
+				}
+			}
+			pinned_models = std::move(next);
 			SavePinnedModels();
 		}
 		std::filesystem::path selected_path{};
@@ -2342,6 +2372,13 @@ StartupSelection sui_loop() {
 				e.clockOverrideHz = m.clock_override_hz;
 				out.push_back(std::move(e));
 			}
+			std::stable_sort(out.begin(), out.end(), [&ui](const casioemu::ios::NativeModelEntry& a, const casioemu::ios::NativeModelEntry& b) {
+				if (a.isPinned != b.isPinned) return a.isPinned > b.isPinned;
+				if (a.isPinned && b.isPinned) {
+					return ui.PinnedOrderIndex(a.path) < ui.PinnedOrderIndex(b.path);
+				}
+				return false;
+			});
 			return out;
 		};
 		bcb.launchModel = [&ui, frame_event](const std::string& path) {
@@ -2660,6 +2697,9 @@ StartupSelection sui_loop() {
 		};
 		bcb.setModelPinned = [&ui](const std::string& path, bool pinned) {
 			ui.SetModelPinned(std::filesystem::path(path), pinned);
+		};
+		bcb.setPinnedOrder = [&ui](const std::vector<std::string>& orderedPaths) {
+			ui.SetPinnedOrder(orderedPaths);
 		};
 		bcb.deleteModel = [&ui](const std::string& path) -> bool {
 			std::error_code ec;
