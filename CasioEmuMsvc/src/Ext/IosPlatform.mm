@@ -3258,6 +3258,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 @property (nonatomic, strong) UIImageView* thumbView;
 @property (nonatomic, strong) UILabel* nameLabel;
 @property (nonatomic, strong) UILabel* metaLabel;
+@property (nonatomic, strong) UIView* badgeContainer;
 @property (nonatomic, strong) UILabel* badgeLabel;
 @property (nonatomic, strong) UIImageView* pinIconView;
 @property (nonatomic, copy) NSString* representedImagePath;
@@ -3278,13 +3279,17 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		_thumbView.backgroundColor = [UIColor tertiarySystemGroupedBackgroundColor];
 		_thumbView.translatesAutoresizingMaskIntoConstraints = NO;
 
+		_badgeContainer = [[UIView alloc] init];
+		_badgeContainer.layer.cornerRadius = 6.0;
+		_badgeContainer.clipsToBounds = YES;
+		_badgeContainer.translatesAutoresizingMaskIntoConstraints = NO;
+
 		_badgeLabel = [[UILabel alloc] init];
-		_badgeLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+		_badgeLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold];
 		_badgeLabel.textColor = [UIColor whiteColor];
 		_badgeLabel.textAlignment = NSTextAlignmentCenter;
-		_badgeLabel.layer.cornerRadius = 6.0;
-		_badgeLabel.clipsToBounds = YES;
 		_badgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
+		[_badgeContainer addSubview:_badgeLabel];
 
 		_nameLabel = [[UILabel alloc] init];
 		_nameLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
@@ -3298,18 +3303,16 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		_metaLabel.translatesAutoresizingMaskIntoConstraints = NO;
 
 		_pinIconView = [[UIImageView alloc] init];
-		UIImageSymbolConfiguration* pinCfg = [UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightBold];
+		UIImageSymbolConfiguration* pinCfg = [UIImageSymbolConfiguration configurationWithPointSize:13.0 weight:UIImageSymbolWeightMedium];
 		_pinIconView.image = [UIImage systemImageNamed:@"pin.fill" withConfiguration:pinCfg];
-		_pinIconView.tintColor = [UIColor whiteColor];
-		_pinIconView.backgroundColor = [UIColor systemOrangeColor];
-		_pinIconView.contentMode = UIViewContentModeCenter;
-		_pinIconView.layer.cornerRadius = 11.0;
-		_pinIconView.clipsToBounds = YES;
+		_pinIconView.tintColor = [[UIColor systemOrangeColor] colorWithAlphaComponent:0.9];
+		_pinIconView.contentMode = UIViewContentModeScaleAspectFit;
+		_pinIconView.transform = CGAffineTransformMakeRotation(M_PI_4);
 		_pinIconView.hidden = YES;
 		_pinIconView.translatesAutoresizingMaskIntoConstraints = NO;
 
 		[self.contentView addSubview:_thumbView];
-		[self.contentView addSubview:_badgeLabel];
+		[self.contentView addSubview:_badgeContainer];
 		[self.contentView addSubview:_pinIconView];
 		[self.contentView addSubview:_nameLabel];
 		[self.contentView addSubview:_metaLabel];
@@ -3320,15 +3323,19 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			[_thumbView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
 			[_thumbView.heightAnchor constraintEqualToAnchor:self.contentView.heightAnchor multiplier:0.66],
 
-			[_pinIconView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
-			[_pinIconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:8.0],
-			[_pinIconView.widthAnchor constraintEqualToConstant:22.0],
-			[_pinIconView.heightAnchor constraintEqualToConstant:22.0],
+			[_pinIconView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:9.0],
+			[_pinIconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:9.0],
+			[_pinIconView.widthAnchor constraintEqualToConstant:17.0],
+			[_pinIconView.heightAnchor constraintEqualToConstant:17.0],
 
-			[_badgeLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
-			[_badgeLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-8.0],
-			[_badgeLabel.heightAnchor constraintEqualToConstant:20.0],
-			[_badgeLabel.widthAnchor constraintGreaterThanOrEqualToConstant:42.0],
+			[_badgeContainer.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
+			[_badgeContainer.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-8.0],
+			[_badgeContainer.heightAnchor constraintEqualToConstant:20.0],
+			[_badgeContainer.widthAnchor constraintGreaterThanOrEqualToConstant:44.0],
+
+			[_badgeLabel.leadingAnchor constraintEqualToAnchor:_badgeContainer.leadingAnchor constant:7.0],
+			[_badgeLabel.trailingAnchor constraintEqualToAnchor:_badgeContainer.trailingAnchor constant:-7.0],
+			[_badgeLabel.centerYAnchor constraintEqualToAnchor:_badgeContainer.centerYAnchor],
 
 			[_nameLabel.topAnchor constraintEqualToAnchor:_thumbView.bottomAnchor constant:8.0],
 			[_nameLabel.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:10.0],
@@ -3693,8 +3700,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	if (!m.version.empty()) [parts addObject:[NSString stringWithUTF8String:m.version.c_str()]];
 	cell.metaLabel.text = parts.count > 0 ? [parts componentsJoinedByString:@" • "] : [NSString stringWithUTF8String:m.id.c_str()];
 
-	cell.badgeLabel.text = m.realhw ? @" REAL " : @" EMU ";
-	cell.badgeLabel.backgroundColor = m.realhw ? [UIColor systemOrangeColor] : [UIColor systemBlueColor];
+	cell.badgeLabel.text = m.realhw ? @"REAL" : @"EMU";
+	cell.badgeContainer.backgroundColor = m.realhw ? [UIColor systemOrangeColor] : [UIColor systemBlueColor];
 
 	NSString* imgPath = m.interfaceImagePath.empty() ? nil : [NSString stringWithUTF8String:m.interfaceImagePath.c_str()];
 	cell.representedImagePath = imgPath;
