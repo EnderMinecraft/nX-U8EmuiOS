@@ -315,12 +315,14 @@ inline void RebuildFont(float scale = 0.0f) {
 #ifdef __ANDROID__
 	const std::string runtime_glyph_text = RuntimeFontGlyphCache::Instance().GetText();
 	const bool needs_cjk_font = locale_needs_cjk || !runtime_glyph_text.empty();
+	static ImVector<ImWchar> localized_ranges;
+	localized_ranges.clear();
 	if (needs_cjk_font) {
 		const std::string localized_text = g_local.CollectFontGlyphText();
 		ImFontGlyphRangesBuilder glyph_builder;
 		glyph_builder.AddText(localized_text.c_str());
 		glyph_builder.AddText(runtime_glyph_text.c_str());
-			glyph_builder.BuildRanges(&localized_ranges);
+		glyph_builder.BuildRanges(&localized_ranges);
 
 		int cjk_font_no = 0;
 		std::string cjk_font_path = GetCJKFontPath(&cjk_font_no);
