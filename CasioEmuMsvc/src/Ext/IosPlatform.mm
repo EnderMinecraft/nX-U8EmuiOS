@@ -3308,18 +3308,17 @@ static NSString* LocalizedSheetString(
 - (NSArray<UIDragItem*>*)tableView:(UITableView*)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath*)indexPath {
 	if (indexPath.section != 0 || _pinnedModels.size() <= 1) return @[];
 	if (indexPath.row < 0 || indexPath.row >= static_cast<NSInteger>(_pinnedModels.size())) return @[];
-	NSString* pathStr = [NSString stringWithUTF8String:_pinnedModels[static_cast<size_t>(indexPath.row)].path.c_str()] ?: @"";
-	NSItemProvider* provider = [[NSItemProvider alloc] initWithObject:pathStr];
+	NSItemProvider* provider = [[NSItemProvider alloc] init];
 	UIDragItem* item = [[UIDragItem alloc] initWithItemProvider:provider];
 	item.localObject = indexPath;
 	return @[item];
 }
 
 - (UITableViewDropProposal*)tableView:(UITableView*)tableView dropSessionDidUpdate:(id<UIDropSession>)session withDestinationIndexPath:(NSIndexPath*)destinationIndexPath {
-	if (!session.localDragSession) {
+	if (!tableView.hasActiveDrag || !session.localDragSession) {
 		return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
 	}
-	if (destinationIndexPath && destinationIndexPath.section == 0) {
+	if (destinationIndexPath && destinationIndexPath.section == 0 && destinationIndexPath.row < static_cast<NSInteger>(_pinnedModels.size())) {
 		return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentInsertAtDestinationIndexPath];
 	}
 	return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
@@ -3871,21 +3870,20 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 - (NSArray<UIDragItem*>*)collectionView:(UICollectionView*)collectionView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath*)indexPath {
 	if (indexPath.section != 0 || _pinnedModels.size() <= 1) return @[];
 	if (indexPath.item < 0 || indexPath.item >= static_cast<NSInteger>(_pinnedModels.size())) return @[];
-	NSString* pathStr = [NSString stringWithUTF8String:_pinnedModels[static_cast<size_t>(indexPath.item)].path.c_str()] ?: @"";
-	NSItemProvider* provider = [[NSItemProvider alloc] initWithObject:pathStr];
+	NSItemProvider* provider = [[NSItemProvider alloc] init];
 	UIDragItem* item = [[UIDragItem alloc] initWithItemProvider:provider];
 	item.localObject = indexPath;
 	return @[item];
 }
 
 - (UICollectionViewDropProposal*)collectionView:(UICollectionView*)collectionView dropSessionDidUpdate:(id<UIDropSession>)session withDestinationIndexPath:(NSIndexPath*)destinationIndexPath {
-	if (!session.localDragSession) {
+	if (!collectionView.hasActiveDrag || !session.localDragSession) {
 		return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
 	}
-	if (destinationIndexPath && destinationIndexPath.section == 0) {
-		return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UICollectionViewDropIntentInsertAtDestinationIndexPath];
+	if (!destinationIndexPath || destinationIndexPath.section != 0 || destinationIndexPath.item >= static_cast<NSInteger>(_pinnedModels.size())) {
+		return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UICollectionViewDropIntentUnspecified];
 	}
-	return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
+	return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UICollectionViewDropIntentInsertAtDestinationIndexPath];
 }
 
 - (void)collectionView:(UICollectionView*)collectionView performDropWithCoordinator:(id<UICollectionViewDropCoordinator>)coordinator {
@@ -4218,7 +4216,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (BOOL)dropInteraction:(UIDropInteraction*)interaction canHandleSession:(id<UIDropSession>)session {
-	return session.items.count > 0;
+	if (session.localDragSession != nil) return NO;
+	return [session hasItemsConformingToTypeIdentifiers:@[UTTypeFolder.identifier, UTTypeItem.identifier, UTTypeData.identifier]];
 }
 
 - (UIDropProposal*)dropInteraction:(UIDropInteraction*)interaction sessionDidUpdate:(id<UIDropSession>)session {
