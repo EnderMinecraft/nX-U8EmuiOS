@@ -80,8 +80,8 @@ public:
 #ifdef CASIOEMU_IOS
 		{
 			auto lcOr = [](const char* key, const char* fallback) -> const char* {
-				const std::string& val = g_local[key];
-				return (!val.empty() && val != key) ? val.c_str() : fallback;
+				const char* val = g_local.GetCStr(key);
+				return (val && val[0] != '\0' && strcmp(val, key) != 0) ? val : fallback;
 			};
 			bool hapticEnabled = !setting_DisableVibration;
 			if (ImGui::Checkbox(lcOr("Mobile.HapticFeedback", "Haptic Feedback"), &hapticEnabled)) {
