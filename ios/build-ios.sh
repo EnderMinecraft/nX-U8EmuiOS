@@ -10,6 +10,7 @@ CMAKE_ARGS=(
     -S "${ROOT_DIR}"
     -B "${BUILD_DIR}"
     -G Ninja
+    -DCMAKE_MAKE_PROGRAM="$(command -v ninja)"
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_SYSTEM_NAME=iOS
     -DCMAKE_OSX_SYSROOT=iphoneos
