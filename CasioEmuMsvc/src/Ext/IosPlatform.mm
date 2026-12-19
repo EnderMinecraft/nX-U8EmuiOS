@@ -3170,7 +3170,7 @@ static NSString* LocalizedSheetString(
 - (void)setPinned:(BOOL)pinned forModelPath:(const std::string&)path {
 	if (casioemu::ios::g_browserCallbacks.setModelPinned) {
 		casioemu::ios::g_browserCallbacks.setModelPinned(path, pinned);
-		SyncPinnedShortcutsFromModels();
+		casioemu::ios::SyncPinnedShortcutsFromModels();
 	}
 	for (auto& entry : _allModels) {
 		if (entry.path == path) {
@@ -3293,7 +3293,7 @@ static NSString* LocalizedSheetString(
 	if (casioemu::ios::g_browserCallbacks.setPinnedOrder) {
 		casioemu::ios::g_browserCallbacks.setPinnedOrder(orderedPaths);
 	}
-	SyncPinnedShortcutsFromModels();
+	casioemu::ios::SyncPinnedShortcutsFromModels();
 }
 
 - (UIContextMenuConfiguration*)tableView:(UITableView*)tableView contextMenuConfigurationForRowAtIndexPath:(NSIndexPath*)indexPath point:(CGPoint)point {
@@ -3879,7 +3879,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 - (void)setPinned:(BOOL)pinned forModelPath:(const std::string&)path {
 	if (casioemu::ios::g_browserCallbacks.setModelPinned) {
 		casioemu::ios::g_browserCallbacks.setModelPinned(path, pinned);
-		SyncPinnedShortcutsFromModels();
+		casioemu::ios::SyncPinnedShortcutsFromModels();
 	}
 	for (auto& entry : _allModels) {
 		if (entry.path == path) {
@@ -4799,7 +4799,7 @@ void RefreshNativeOnlineModels() {
 }
 
 void RefreshNativeModelBrowser() {
-	SyncPinnedShortcutsFromModels();
+	casioemu::ios::SyncPinnedShortcutsFromModels();
 	@autoreleasepool {
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (g_ipadBrowserSplitController) {
