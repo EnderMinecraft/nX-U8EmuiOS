@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
@@ -321,10 +322,26 @@ class MainActivity : SDLActivity(), LifecycleOwner, SavedStateRegistryOwner, Vie
         }
     }
 
+    private fun resolveDisplayName(uri: Uri): String? {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+
     private fun copyUriToImports(uri: Uri): File? {
         val importsDir = File(filesDir, "imports").apply { mkdirs() }
-        val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "import.bin"
-        val dest = File(importsDir, fileName)
+        val rawName = resolveDisplayName(uri)
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+            ?: "import.bin"
+        val safeName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "import.bin" }
+        val dest = File(importsDir, safeName)
         return runCatching {
             contentResolver.openInputStream(uri)?.use { input ->
                 dest.outputStream().use { output -> input.copyTo(output) }

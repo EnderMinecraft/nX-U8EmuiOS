@@ -21,6 +21,8 @@
 #include "Gui/imgui/imgui_internal.h"
 #ifdef CASIOEMU_IOS
 #include "TouchMouseTranslator.h"
+#endif
+#ifdef CASIOEMU_MOBILE
 #include "Ext/IosPlatform.h"
 #endif
 #include "Gui/imgui/imgui_impl_sdl2.h"
@@ -2244,7 +2246,7 @@ StartupSelection sui_loop() {
 	ThemeManager::Instance().RequestFontRebuild();
 	ThemeManager::Instance().ProcessFontRebuild();
 	auto frame_event = SDL_RegisterEvents(1);
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	bool was_loading_models = ui.loading;
 	casioemu::ios::NativeModelBrowserCallbacks bcb;
 	bool nativeBrowserShown = false;
@@ -2761,7 +2763,7 @@ StartupSelection sui_loop() {
 		}
 		DiscordRPC::Update();
 		ThemeManager::Instance().ProcessFontRebuild();
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 		ui.TickOnlineState();
 		if (was_loading_models && !ui.loading) {
 			casioemu::ios::RefreshNativeModelBrowser();
@@ -2782,7 +2784,7 @@ StartupSelection sui_loop() {
 			done = true;
 		}
 	}
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	if (!ThemeManager::Instance().Settings().useClassicUi) {
 		casioemu::ios::HideNativeModelBrowser(nativeBrowserShown && !ui.selected_path.empty());
 	}
@@ -2810,7 +2812,7 @@ StartupSelection sui_loop() {
 	else {
 		std::cout << "[Warn] Cannot write to recent.bin.\n";
 	}
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	if (!ui.selected_path.empty()) {
 		std::string modelName = ui.selected_path.filename().string();
 		{
