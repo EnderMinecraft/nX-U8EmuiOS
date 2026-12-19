@@ -36,12 +36,15 @@ jobs:
       uses: actions/cache@v4
       with:
         path: build-ios
-        key: ios-ninja-${{ hashFiles('CMakeLists.txt', 'CasioEmuMsvc/CMakeLists.txt', 'ios/build-ios.sh', '.gitmodules') }}
+        key: ios-ninja-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt', 'CasioEmuMsvc/CMakeLists.txt', 'ios/build-ios.sh', '.gitmodules') }}
         restore-keys: |
-          ios-ninja-
+          ios-ninja-${{ runner.arch }}-
 
     - name: Build iOS IPA
       run: |
+        if ! command -v ninja >/dev/null 2>&1; then
+          brew install ninja
+        fi
         rm -f build-ios/*.ipa
         chmod +x ios/build-ios.sh
         ./ios/build-ios.sh
