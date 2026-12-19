@@ -2689,6 +2689,79 @@ static NSString* LocalizedSheetString(
 }
 @end
 
+@interface CasioModelTableViewCell : UITableViewCell
+@property (nonatomic, strong) UIImageView* hwIconView;
+@property (nonatomic, strong) UILabel* titleLabel;
+@property (nonatomic, strong) UIImageView* pinIconView;
+@property (nonatomic, strong) UILabel* subtitleLabel;
+@end
+
+@implementation CasioModelTableViewCell
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString*)reuseIdentifier {
+	self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+	if (self) {
+		_hwIconView = [[UIImageView alloc] init];
+		_hwIconView.contentMode = UIViewContentModeScaleAspectFit;
+		_hwIconView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_titleLabel = [[UILabel alloc] init];
+		_titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+		_titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+		_titleLabel.numberOfLines = 1;
+		[_titleLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+		_titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_pinIconView = [[UIImageView alloc] init];
+		UIImageSymbolConfiguration* pinCfg = [UIImageSymbolConfiguration configurationWithPointSize:10.0 weight:UIImageSymbolWeightMedium];
+		_pinIconView.image = [UIImage systemImageNamed:@"pin.fill" withConfiguration:pinCfg];
+		_pinIconView.tintColor = [UIColor secondaryLabelColor];
+		_pinIconView.contentMode = UIViewContentModeScaleAspectFit;
+		_pinIconView.transform = CGAffineTransformMakeRotation(M_PI_4);
+		_pinIconView.hidden = YES;
+		[_pinIconView setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+		[_pinIconView setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+		_pinIconView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		UIStackView* titleStack = [[UIStackView alloc] initWithArrangedSubviews:@[_titleLabel, _pinIconView]];
+		titleStack.axis = UILayoutConstraintAxisHorizontal;
+		titleStack.alignment = UIStackViewAlignmentCenter;
+		titleStack.spacing = 4.0;
+		titleStack.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_subtitleLabel = [[UILabel alloc] init];
+		_subtitleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
+		_subtitleLabel.textColor = [UIColor secondaryLabelColor];
+		_subtitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+		_subtitleLabel.numberOfLines = 1;
+		_subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		[self.contentView addSubview:_hwIconView];
+		[self.contentView addSubview:titleStack];
+		[self.contentView addSubview:_subtitleLabel];
+
+		[NSLayoutConstraint activateConstraints:@[
+			[_hwIconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16.0],
+			[_hwIconView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+			[_hwIconView.widthAnchor constraintEqualToConstant:24.0],
+			[_hwIconView.heightAnchor constraintEqualToConstant:24.0],
+
+			[_pinIconView.widthAnchor constraintEqualToConstant:12.0],
+			[_pinIconView.heightAnchor constraintEqualToConstant:12.0],
+
+			[titleStack.leadingAnchor constraintEqualToAnchor:_hwIconView.trailingAnchor constant:12.0],
+			[titleStack.trailingAnchor constraintLessThanOrEqualToAnchor:self.contentView.trailingAnchor constant:-8.0],
+			[titleStack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:10.0],
+
+			[_subtitleLabel.leadingAnchor constraintEqualToAnchor:titleStack.leadingAnchor],
+			[_subtitleLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-8.0],
+			[_subtitleLabel.topAnchor constraintEqualToAnchor:titleStack.bottomAnchor constant:2.0],
+			[_subtitleLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-8.0]
+		]];
+	}
+	return self;
+}
+@end
+
 @interface CasioModelBrowserViewController : UITableViewController <UISearchResultsUpdating>
 - (void)reloadModelList;
 @end
@@ -3000,13 +3073,13 @@ static NSString* LocalizedSheetString(
 
 - (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)indexPath {
 	static NSString* cellId = @"CasioModelCell";
-	UITableViewCell* cell = [tableView dequeueReusableCellWithIdentifier:cellId];
+	CasioModelTableViewCell* cell = [tableView dequeueReusableCellWithIdentifier:cellId];
 	if (!cell) {
-		cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
+		cell = [[CasioModelTableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cellId];
 	}
 	const auto& m = [self entryForIndexPath:indexPath];
-	cell.textLabel.text = [NSString stringWithUTF8String:m.name.c_str()] ?: @"Model";
-	cell.textLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+	cell.titleLabel.text = [NSString stringWithUTF8String:m.name.c_str()] ?: @"Model";
+	cell.pinIconView.hidden = !m.isPinned;
 
 	NSString* hwTag = m.realhw
 	    ? LocalizedSheetString(nullptr, "Real HW", "Máy thật", "真机", "実機", "실기", "Реальное", "Matériel", "Echt", "Real")
@@ -3015,11 +3088,10 @@ static NSString* LocalizedSheetString(
 	if (!m.id.empty()) [parts addObject:[NSString stringWithUTF8String:m.id.c_str()]];
 	if (!m.version.empty()) [parts addObject:[NSString stringWithUTF8String:m.version.c_str()]];
 	[parts addObject:hwTag];
-	cell.detailTextLabel.text = [parts componentsJoinedByString:@" • "];
-	cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+	cell.subtitleLabel.text = [parts componentsJoinedByString:@" • "];
 
-	cell.imageView.image = [UIImage systemImageNamed:(m.isPinned ? @"pin.fill" : (m.realhw ? @"cpu" : @"function"))];
-	cell.imageView.tintColor = (m.isPinned || m.realhw) ? [UIColor systemOrangeColor] : [UIColor systemBlueColor];
+	cell.hwIconView.image = [UIImage systemImageNamed:(m.realhw ? @"cpu" : @"function")];
+	cell.hwIconView.tintColor = m.realhw ? [UIColor systemOrangeColor] : [UIColor systemBlueColor];
 	cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
 	return cell;
 }
@@ -3293,8 +3365,27 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 		_nameLabel = [[UILabel alloc] init];
 		_nameLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+		_nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 		_nameLabel.numberOfLines = 1;
+		[_nameLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
 		_nameLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+		_pinIconView = [[UIImageView alloc] init];
+		UIImageSymbolConfiguration* pinCfg = [UIImageSymbolConfiguration configurationWithPointSize:10.0 weight:UIImageSymbolWeightMedium];
+		_pinIconView.image = [UIImage systemImageNamed:@"pin.fill" withConfiguration:pinCfg];
+		_pinIconView.tintColor = [UIColor secondaryLabelColor];
+		_pinIconView.contentMode = UIViewContentModeScaleAspectFit;
+		_pinIconView.transform = CGAffineTransformMakeRotation(M_PI_4);
+		_pinIconView.hidden = YES;
+		[_pinIconView setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+		[_pinIconView setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+		_pinIconView.translatesAutoresizingMaskIntoConstraints = NO;
+
+		UIStackView* titleStack = [[UIStackView alloc] initWithArrangedSubviews:@[_nameLabel, _pinIconView]];
+		titleStack.axis = UILayoutConstraintAxisHorizontal;
+		titleStack.alignment = UIStackViewAlignmentCenter;
+		titleStack.spacing = 4.0;
+		titleStack.translatesAutoresizingMaskIntoConstraints = NO;
 
 		_metaLabel = [[UILabel alloc] init];
 		_metaLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
@@ -3302,19 +3393,9 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		_metaLabel.numberOfLines = 1;
 		_metaLabel.translatesAutoresizingMaskIntoConstraints = NO;
 
-		_pinIconView = [[UIImageView alloc] init];
-		UIImageSymbolConfiguration* pinCfg = [UIImageSymbolConfiguration configurationWithPointSize:13.0 weight:UIImageSymbolWeightMedium];
-		_pinIconView.image = [UIImage systemImageNamed:@"pin.fill" withConfiguration:pinCfg];
-		_pinIconView.tintColor = [[UIColor systemOrangeColor] colorWithAlphaComponent:0.9];
-		_pinIconView.contentMode = UIViewContentModeScaleAspectFit;
-		_pinIconView.transform = CGAffineTransformMakeRotation(M_PI_4);
-		_pinIconView.hidden = YES;
-		_pinIconView.translatesAutoresizingMaskIntoConstraints = NO;
-
 		[self.contentView addSubview:_thumbView];
 		[self.contentView addSubview:_badgeContainer];
-		[self.contentView addSubview:_pinIconView];
-		[self.contentView addSubview:_nameLabel];
+		[self.contentView addSubview:titleStack];
 		[self.contentView addSubview:_metaLabel];
 
 		[NSLayoutConstraint activateConstraints:@[
@@ -3322,11 +3403,6 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			[_thumbView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor],
 			[_thumbView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
 			[_thumbView.heightAnchor constraintEqualToAnchor:self.contentView.heightAnchor multiplier:0.66],
-
-			[_pinIconView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:9.0],
-			[_pinIconView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:9.0],
-			[_pinIconView.widthAnchor constraintEqualToConstant:17.0],
-			[_pinIconView.heightAnchor constraintEqualToConstant:17.0],
 
 			[_badgeContainer.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
 			[_badgeContainer.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-8.0],
@@ -3337,11 +3413,14 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			[_badgeLabel.trailingAnchor constraintEqualToAnchor:_badgeContainer.trailingAnchor constant:-7.0],
 			[_badgeLabel.centerYAnchor constraintEqualToAnchor:_badgeContainer.centerYAnchor],
 
-			[_nameLabel.topAnchor constraintEqualToAnchor:_thumbView.bottomAnchor constant:8.0],
-			[_nameLabel.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:10.0],
-			[_nameLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-10.0],
+			[_pinIconView.widthAnchor constraintEqualToConstant:12.0],
+			[_pinIconView.heightAnchor constraintEqualToConstant:12.0],
 
-			[_metaLabel.topAnchor constraintEqualToAnchor:_nameLabel.bottomAnchor constant:2.0],
+			[titleStack.topAnchor constraintEqualToAnchor:_thumbView.bottomAnchor constant:8.0],
+			[titleStack.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:10.0],
+			[titleStack.trailingAnchor constraintLessThanOrEqualToAnchor:self.contentView.trailingAnchor constant:-10.0],
+
+			[_metaLabel.topAnchor constraintEqualToAnchor:titleStack.bottomAnchor constant:2.0],
 			[_metaLabel.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:10.0],
 			[_metaLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-10.0]
 		]];
