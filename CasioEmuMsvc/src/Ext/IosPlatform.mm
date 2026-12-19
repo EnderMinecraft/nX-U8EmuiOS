@@ -2891,7 +2891,7 @@ static NSString* LocalizedSheetString(
 }
 @end
 
-@interface CasioModelBrowserViewController : UITableViewController <UISearchResultsUpdating>
+@interface CasioModelBrowserViewController : UITableViewController <UISearchResultsUpdating, UITableViewDragDelegate, UITableViewDropDelegate>
 - (void)reloadModelList;
 @end
 
@@ -2904,6 +2904,7 @@ static NSString* LocalizedSheetString(
 	UISearchController* _searchController;
 	UISegmentedControl* _filterSegment;
 	UILabel* _emptyLabel;
+	UIBarButtonItem* _sortBtn;
 	BOOL _checkedCopyright;
 }
 
@@ -2982,31 +2983,14 @@ static NSString* LocalizedSheetString(
 	           target:self
 	           action:@selector(onTapOnline)];
 	self.navigationItem.leftBarButtonItem = onlineBtn;
-	__weak CasioModelBrowserViewController* weakSortSelf = self;
-	NSInteger savedSort = [[NSUserDefaults standardUserDefaults] integerForKey:@"CasioModelSortOrder"];
-	UIAction* sortName = [UIAction actionWithTitle:@"Name (A–Z)" image:[UIImage systemImageNamed:@"textformat"] identifier:nil handler:^(UIAction* a) {
-		[[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"CasioModelSortOrder"];
-		CasioModelBrowserViewController* s = weakSortSelf;
-		if (s) { [s applyFilter]; }
-	}];
-	sortName.state = (savedSort == 0) ? UIMenuElementStateOn : UIMenuElementStateOff;
-	UIAction* sortType = [UIAction actionWithTitle:@"Hardware Type" image:[UIImage systemImageNamed:@"cpu"] identifier:nil handler:^(UIAction* a) {
-		[[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"CasioModelSortOrder"];
-		CasioModelBrowserViewController* s = weakSortSelf;
-		if (s) { [s applyFilter]; }
-	}];
-	sortType.state = (savedSort == 1) ? UIMenuElementStateOn : UIMenuElementStateOff;
-	UIAction* sortRecent = [UIAction actionWithTitle:@"Recent First" image:[UIImage systemImageNamed:@"clock"] identifier:nil handler:^(UIAction* a) {
-		[[NSUserDefaults standardUserDefaults] setInteger:2 forKey:@"CasioModelSortOrder"];
-		CasioModelBrowserViewController* s = weakSortSelf;
-		if (s) { [s applyFilter]; }
-	}];
-	sortRecent.state = (savedSort == 2) ? UIMenuElementStateOn : UIMenuElementStateOff;
-	UIMenu* sortMenu = [UIMenu menuWithTitle:@"Sort Models" children:@[sortName, sortType, sortRecent]];
-	UIBarButtonItem* sortBtn = [[UIBarButtonItem alloc]
+	_sortBtn = [[UIBarButtonItem alloc]
 	    initWithImage:[UIImage systemImageNamed:@"arrow.up.arrow.down"]
-	             menu:sortMenu];
-	self.navigationItem.rightBarButtonItems = @[addBtn, sortBtn, settingsBtn];
+	             menu:nil];
+	[self refreshSortMenu];
+	self.navigationItem.rightBarButtonItems = @[addBtn, _sortBtn, settingsBtn];
+	self.tableView.dragDelegate = self;
+	self.tableView.dropDelegate = self;
+	self.tableView.dragInteractionEnabled = YES;
 
 	auto& settings = ThemeManager::Instance().Settings();
 	if (settings.followSystemTheme) {
@@ -3294,6 +3278,76 @@ static NSString* LocalizedSheetString(
 		casioemu::ios::g_browserCallbacks.setPinnedOrder(orderedPaths);
 	}
 	casioemu::ios::SyncPinnedShortcutsFromModels();
+}
+
+- (void)refreshSortMenu {
+	if (!_sortBtn) return;
+	__weak CasioModelBrowserViewController* weakSelf = self;
+	NSInteger savedSort = [[NSUserDefaults standardUserDefaults] integerForKey:@"CasioModelSortOrder"];
+	UIAction* sortName = [UIAction actionWithTitle:@"Name (A–Z)" image:[UIImage systemImageNamed:@"textformat"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"CasioModelSortOrder"];
+		CasioModelBrowserViewController* s = weakSelf;
+		if (s) { [s refreshSortMenu]; [s applyFilter]; }
+	}];
+	sortName.state = (savedSort == 0) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIAction* sortType = [UIAction actionWithTitle:@"Hardware Type" image:[UIImage systemImageNamed:@"cpu"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"CasioModelSortOrder"];
+		CasioModelBrowserViewController* s = weakSelf;
+		if (s) { [s refreshSortMenu]; [s applyFilter]; }
+	}];
+	sortType.state = (savedSort == 1) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIAction* sortRecent = [UIAction actionWithTitle:@"Recent First" image:[UIImage systemImageNamed:@"clock"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:2 forKey:@"CasioModelSortOrder"];
+		CasioModelBrowserViewController* s = weakSelf;
+		if (s) { [s refreshSortMenu]; [s applyFilter]; }
+	}];
+	sortRecent.state = (savedSort == 2) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	_sortBtn.menu = [UIMenu menuWithTitle:@"Sort Models" children:@[sortName, sortType, sortRecent]];
+}
+
+- (NSArray<UIDragItem*>*)tableView:(UITableView*)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath*)indexPath {
+	if (indexPath.section != 0 || _pinnedModels.size() <= 1) return @[];
+	if (indexPath.row < 0 || indexPath.row >= static_cast<NSInteger>(_pinnedModels.size())) return @[];
+	NSString* pathStr = [NSString stringWithUTF8String:_pinnedModels[static_cast<size_t>(indexPath.row)].path.c_str()] ?: @"";
+	NSItemProvider* provider = [[NSItemProvider alloc] initWithObject:pathStr];
+	UIDragItem* item = [[UIDragItem alloc] initWithItemProvider:provider];
+	item.localObject = indexPath;
+	return @[item];
+}
+
+- (UITableViewDropProposal*)tableView:(UITableView*)tableView dropSessionDidUpdate:(id<UIDropSession>)session withDestinationIndexPath:(NSIndexPath*)destinationIndexPath {
+	if (!session.localDragSession) {
+		return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
+	}
+	if (destinationIndexPath && destinationIndexPath.section == 0) {
+		return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentInsertAtDestinationIndexPath];
+	}
+	return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
+}
+
+- (void)tableView:(UITableView*)tableView performDropWithCoordinator:(id<UITableViewDropCoordinator>)coordinator {
+	NSIndexPath* dest = coordinator.destinationIndexPath;
+	if (!dest || dest.section != 0) return;
+	UIDragItem* dragItem = coordinator.items.firstObject.dragItem;
+	NSIndexPath* src = coordinator.items.firstObject.sourceIndexPath;
+	if (!src || src.section != 0) return;
+	NSInteger targetRow = MIN(MAX(0, dest.row), (NSInteger)_pinnedModels.size() - 1);
+	if (src.row == targetRow) return;
+	[tableView performBatchUpdates:^{
+		auto moved = _pinnedModels[static_cast<size_t>(src.row)];
+		_pinnedModels.erase(_pinnedModels.begin() + src.row);
+		_pinnedModels.insert(_pinnedModels.begin() + targetRow, std::move(moved));
+		[tableView moveRowAtIndexPath:src toIndexPath:[NSIndexPath indexPathForRow:targetRow inSection:0]];
+	} completion:^(BOOL finished) {
+		std::vector<std::string> orderedPaths;
+		orderedPaths.reserve(_pinnedModels.size());
+		for (const auto& m : _pinnedModels) orderedPaths.push_back(m.path);
+		if (casioemu::ios::g_browserCallbacks.setPinnedOrder) {
+			casioemu::ios::g_browserCallbacks.setPinnedOrder(orderedPaths);
+		}
+		casioemu::ios::SyncPinnedShortcutsFromModels();
+	}];
+	[coordinator dropItem:dragItem toRowAtIndexPath:[NSIndexPath indexPathForRow:targetRow inSection:0]];
 }
 
 - (UIContextMenuConfiguration*)tableView:(UITableView*)tableView contextMenuConfigurationForRowAtIndexPath:(NSIndexPath*)indexPath point:(CGPoint)point {
@@ -3630,7 +3684,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 @end
 
-@interface CasioIpadModelGridViewController : UICollectionViewController <UISearchResultsUpdating, UICollectionViewDelegateFlowLayout, UIDropInteractionDelegate>
+@interface CasioIpadModelGridViewController : UICollectionViewController <UISearchResultsUpdating, UICollectionViewDelegateFlowLayout, UIDropInteractionDelegate, UICollectionViewDragDelegate, UICollectionViewDropDelegate>
 @property (nonatomic, assign) CasioIpadSidebarFilter activeFilter;
 @property (nonatomic, copy) void (^onModelsUpdated)(void);
 - (NSInteger)countForFilter:(CasioIpadSidebarFilter)filter;
@@ -3649,6 +3703,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	BOOL _modelsExpanded;
 	UISearchController* _searchController;
 	UILabel* _emptyLabel;
+	UIBarButtonItem* _sortBtn;
 	NSCache<NSString*, UIImage*>* _thumbCache;
 	dispatch_queue_t _thumbQueue;
 	BOOL _checkedCopyright;
@@ -3711,7 +3766,14 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	UIBarButtonItem* addBtn = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd menu:importMenu];
 	UIBarButtonItem* onlineBtn = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"icloud.and.arrow.down"] style:UIBarButtonItemStylePlain target:self action:@selector(onTapOnline)];
 	UIBarButtonItem* settingsBtn = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(onTapSettings:)];
-	self.navigationItem.rightBarButtonItems = @[addBtn, onlineBtn, settingsBtn];
+	_sortBtn = [[UIBarButtonItem alloc]
+	    initWithImage:[UIImage systemImageNamed:@"arrow.up.arrow.down"]
+	             menu:nil];
+	[self refreshSortMenu];
+	self.navigationItem.rightBarButtonItems = @[addBtn, _sortBtn, onlineBtn, settingsBtn];
+	self.collectionView.dragDelegate = self;
+	self.collectionView.dropDelegate = self;
+	self.collectionView.dragInteractionEnabled = YES;
 
 	[self.collectionView addInteraction:[[UIDropInteraction alloc] initWithDelegate:self]];
 	[self updateLocalizedChrome];
@@ -3779,6 +3841,76 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 		[sender endRefreshing];
 	});
+}
+
+- (void)refreshSortMenu {
+	if (!_sortBtn) return;
+	__weak CasioIpadModelGridViewController* weakSelf = self;
+	NSInteger savedSort = [[NSUserDefaults standardUserDefaults] integerForKey:@"CasioModelSortOrder"];
+	UIAction* sortName = [UIAction actionWithTitle:@"Name (A–Z)" image:[UIImage systemImageNamed:@"textformat"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"CasioModelSortOrder"];
+		CasioIpadModelGridViewController* s = weakSelf;
+		if (s) { [s refreshSortMenu]; [s applyFilter]; }
+	}];
+	sortName.state = (savedSort == 0) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIAction* sortType = [UIAction actionWithTitle:@"Hardware Type" image:[UIImage systemImageNamed:@"cpu"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"CasioModelSortOrder"];
+		CasioIpadModelGridViewController* s = weakSelf;
+		if (s) { [s refreshSortMenu]; [s applyFilter]; }
+	}];
+	sortType.state = (savedSort == 1) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	UIAction* sortRecent = [UIAction actionWithTitle:@"Recent First" image:[UIImage systemImageNamed:@"clock"] identifier:nil handler:^(UIAction* a) {
+		[[NSUserDefaults standardUserDefaults] setInteger:2 forKey:@"CasioModelSortOrder"];
+		CasioIpadModelGridViewController* s = weakSelf;
+		if (s) { [s refreshSortMenu]; [s applyFilter]; }
+	}];
+	sortRecent.state = (savedSort == 2) ? UIMenuElementStateOn : UIMenuElementStateOff;
+	_sortBtn.menu = [UIMenu menuWithTitle:@"Sort Models" children:@[sortName, sortType, sortRecent]];
+}
+
+- (NSArray<UIDragItem*>*)collectionView:(UICollectionView*)collectionView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath*)indexPath {
+	if (indexPath.section != 0 || _pinnedModels.size() <= 1) return @[];
+	if (indexPath.item < 0 || indexPath.item >= static_cast<NSInteger>(_pinnedModels.size())) return @[];
+	NSString* pathStr = [NSString stringWithUTF8String:_pinnedModels[static_cast<size_t>(indexPath.item)].path.c_str()] ?: @"";
+	NSItemProvider* provider = [[NSItemProvider alloc] initWithObject:pathStr];
+	UIDragItem* item = [[UIDragItem alloc] initWithItemProvider:provider];
+	item.localObject = indexPath;
+	return @[item];
+}
+
+- (UICollectionViewDropProposal*)collectionView:(UICollectionView*)collectionView dropSessionDidUpdate:(id<UIDropSession>)session withDestinationIndexPath:(NSIndexPath*)destinationIndexPath {
+	if (!session.localDragSession) {
+		return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
+	}
+	if (destinationIndexPath && destinationIndexPath.section == 0) {
+		return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UICollectionViewDropIntentInsertAtDestinationIndexPath];
+	}
+	return [[UICollectionViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
+}
+
+- (void)collectionView:(UICollectionView*)collectionView performDropWithCoordinator:(id<UICollectionViewDropCoordinator>)coordinator {
+	NSIndexPath* dest = coordinator.destinationIndexPath;
+	if (!dest || dest.section != 0) return;
+	id<UICollectionViewDropItem> dropItem = coordinator.items.firstObject;
+	NSIndexPath* src = dropItem.sourceIndexPath;
+	if (!src || src.section != 0) return;
+	NSInteger targetItem = MIN(MAX(0, dest.item), (NSInteger)_pinnedModels.size() - 1);
+	if (src.item == targetItem) return;
+	[collectionView performBatchUpdates:^{
+		auto moved = _pinnedModels[static_cast<size_t>(src.item)];
+		_pinnedModels.erase(_pinnedModels.begin() + src.item);
+		_pinnedModels.insert(_pinnedModels.begin() + targetItem, std::move(moved));
+		[collectionView moveItemAtIndexPath:src toIndexPath:[NSIndexPath indexPathForItem:targetItem inSection:0]];
+	} completion:^(BOOL finished) {
+		std::vector<std::string> orderedPaths;
+		orderedPaths.reserve(_pinnedModels.size());
+		for (const auto& m : _pinnedModels) orderedPaths.push_back(m.path);
+		if (casioemu::ios::g_browserCallbacks.setPinnedOrder) {
+			casioemu::ios::g_browserCallbacks.setPinnedOrder(orderedPaths);
+		}
+		casioemu::ios::SyncPinnedShortcutsFromModels();
+	}];
+	[coordinator dropItem:dropItem.dragItem toItemAtIndexPath:[NSIndexPath indexPathForItem:targetItem inSection:0]];
 }
 
 - (void)onTapOnline {
@@ -3872,6 +4004,16 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			_filteredModels.push_back(m);
 		}
 	}
+	NSInteger sortMode = [[NSUserDefaults standardUserDefaults] integerForKey:@"CasioModelSortOrder"];
+	auto cmpModel = [sortMode](const casioemu::ios::NativeModelEntry& a, const casioemu::ios::NativeModelEntry& b) {
+		if (sortMode == 1) {
+			if (a.type != b.type) return a.type < b.type;
+		} else if (sortMode == 2) {
+			if (a.isRecent != b.isRecent) return a.isRecent > b.isRecent;
+		}
+		return a.name < b.name;
+	};
+	std::sort(_filteredModels.begin(), _filteredModels.end(), cmpModel);
 	_emptyLabel.hidden = !(_pinnedModels.empty() && _filteredModels.empty());
 	[self.collectionView reloadData];
 }
@@ -4648,6 +4790,54 @@ void ShowNativeToolPill(const NativeToolMenuCallbacks& callbacks) {
 				}
 				addQuickBtn(@"arrow.counterclockwise", @selector(onTapIpadReset:));
 				addQuickBtn(@"camera.fill", @selector(onTapIpadShot:));
+				{
+					UIButton* stateBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+					if (qGlass) stateBtn.tintColor = [UIColor labelColor];
+					UIImageSymbolConfiguration* sc = [UIImageSymbolConfiguration configurationWithPointSize:14.0 weight:UIImageSymbolWeightSemibold];
+					[stateBtn setImage:SafeSystemImage(@"tray.and.arrow.down.fill", @"square.and.arrow.down.fill") forState:UIControlStateNormal];
+					[stateBtn setPreferredSymbolConfiguration:sc forImageInState:UIControlStateNormal];
+					UIAction* saveAct = [UIAction actionWithTitle:LocalizedSheetString(nullptr, "Quick Save State", "Lưu nhanh trạng thái", "快速存档", "クイックセーブ", "빠른 저장", "Быстрое сохранение", "Sauvegarde rapide", "Schnellspeichern", "Guardado rápido")
+					                                        image:SafeSystemImage(@"tray.and.arrow.down.fill", @"square.and.arrow.down.fill")
+					                                   identifier:nil
+					                                      handler:^(UIAction* a) {
+						if (!casioemu::ios::g_toolCallbacks.quickSaveState) return;
+						bool ok = casioemu::ios::g_toolCallbacks.quickSaveState();
+						UIWindow* kw = FindKeyUIWindow();
+						UIViewController* root = kw ? kw.rootViewController : nil;
+						while (root.presentedViewController) root = root.presentedViewController;
+						if (root) {
+							UIAlertController* al = [UIAlertController alertControllerWithTitle:(ok ? @"State Saved" : @"Save Failed")
+							                                                            message:(ok ? @"Saved to Quick Slot 1." : @"Could not save snapshot.")
+							                                                     preferredStyle:UIAlertControllerStyleAlert];
+							[al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+							[root presentViewController:al animated:YES completion:nil];
+						}
+					}];
+					UIAction* loadAct = [UIAction actionWithTitle:LocalizedSheetString(nullptr, "Quick Load State", "Tải nhanh trạng thái", "快速读档", "クイックロード", "빠른 불러오기", "Быстрая загрузка", "Chargement rapide", "Schnellladen", "Carga rápida")
+					                                        image:SafeSystemImage(@"tray.and.arrow.up.fill", @"square.and.arrow.up.fill")
+					                                   identifier:nil
+					                                      handler:^(UIAction* a) {
+						if (!casioemu::ios::g_toolCallbacks.quickLoadState) return;
+						bool ok = casioemu::ios::g_toolCallbacks.quickLoadState();
+						if (!ok) {
+							UIWindow* kw = FindKeyUIWindow();
+							UIViewController* root = kw ? kw.rootViewController : nil;
+							while (root.presentedViewController) root = root.presentedViewController;
+							if (root) {
+								UIAlertController* al = [UIAlertController alertControllerWithTitle:@"No Quick Save"
+								                                                            message:@"Save a state first before loading."
+								                                                     preferredStyle:UIAlertControllerStyleAlert];
+								[al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+								[root presentViewController:al animated:YES completion:nil];
+							}
+						}
+					}];
+					stateBtn.menu = [UIMenu menuWithTitle:@"" children:@[saveAct, loadAct]];
+					stateBtn.showsMenuAsPrimaryAction = YES;
+					[stateBtn.widthAnchor constraintEqualToConstant:32.0].active = YES;
+					[stateBtn.heightAnchor constraintEqualToConstant:32.0].active = YES;
+					[stack addArrangedSubview:stateBtn];
+				}
 				RefreshIpadQuickPill();
 				[qPill.contentView addSubview:stack];
 				[hostView addSubview:qPill];
