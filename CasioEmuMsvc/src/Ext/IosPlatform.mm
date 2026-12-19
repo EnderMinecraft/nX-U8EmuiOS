@@ -3728,7 +3728,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	__weak CasioIpadModelGridViewController* weakSelf = self;
 	if (indexPath.section == 0) {
 		NSString* title = LocalizedSheetString(nullptr, "Pinned", "Đã ghim", "已置顶", "ピン留め", "고정됨", "Закрепленные", "Épinglés", "Angeheftet", "Fijados");
-		[header configureWithTitle:title iconName:@"pin.fill" iconColor:[UIColor systemOrangeColor] count:static_cast<NSInteger>(_pinnedModels.size()) expanded:_pinnedExpanded];
+		[header configureWithTitle:title iconName:@"pin.fill" iconColor:[UIColor secondaryLabelColor] count:static_cast<NSInteger>(_pinnedModels.size()) expanded:_pinnedExpanded];
 		header.onToggle = ^{
 			CasioIpadModelGridViewController* s = weakSelf;
 			if (!s) return;
