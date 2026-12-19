@@ -63,6 +63,7 @@ android {
 
     sourceSets {
         getByName("main") {
+            java.srcDirs("src/main/java", "../../SDL/android-project/app/src/main/java")
             assets.srcDirs("src/main/assets", layout.buildDirectory.dir("generated/casioAssets"))
         }
     }

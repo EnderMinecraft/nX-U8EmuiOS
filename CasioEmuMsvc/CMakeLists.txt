@@ -629,9 +629,13 @@ elseif(BUILD_EXECUTABLE)
 else()
     target_link_libraries(${TARGET_NAME} PRIVATE
         SDL2::SDL2
-        SDL2_image::SDL2_image
         #CpuFeatures::cpu_features
     )
+    if(TARGET SDL2_image::SDL2_image-static)
+        target_link_libraries(${TARGET_NAME} PRIVATE SDL2_image::SDL2_image-static)
+    else()
+        target_link_libraries(${TARGET_NAME} PRIVATE SDL2_image::SDL2_image)
+    endif()
     if(ANDROID)
         target_link_libraries(${TARGET_NAME} PRIVATE log mediandk)
     else()

@@ -1,5 +1,6 @@
 package com.enderminecraft.nxu8emu
 
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -12,7 +13,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
@@ -36,14 +36,8 @@ import org.libsdl.app.SDLActivity
 import java.io.File
 
 class MainActivity : SDLActivity() {
-    private val importLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri ?: return@registerForActivityResult
-        val imported = copyUriToImports(uri)
-        if (imported != null) {
-            NativeBridge.nativeQueueImportFile(imported.absolutePath)
-        }
+    companion object {
+        private const val REQ_IMPORT_DOCUMENT = 1001
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +47,7 @@ class MainActivity : SDLActivity() {
 
         NativeBridge.onVibrateRequested = { ms -> vibrate(ms) }
         NativeBridge.onShareRequested = { path -> shareFile(path) }
-        NativeBridge.onImportRequested = { importLauncher.launch(arrayOf("*/*")) }
+        NativeBridge.onImportRequested = { launchImportPicker() }
 
         pushSystemTheme()
 
@@ -72,7 +66,7 @@ class MainActivity : SDLActivity() {
                             ModelBrowserScreen(
                                 models = uiState.models,
                                 onLaunchModel = { NativeBridge.nativeLaunchModel(it) },
-                                onImportModel = { importLauncher.launch(arrayOf("*/*")) },
+                                onImportModel = { launchImportPicker() },
                                 onOpenSettings = { showSettings = true }
                             )
                         }
@@ -137,7 +131,9 @@ class MainActivity : SDLActivity() {
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.safeDrawing())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             val density = resources.displayMetrics.density.coerceAtLeast(1f)
             NativeBridge.nativeSetSafeAreaInsets(
                 bars.top / density,
@@ -148,6 +144,27 @@ class MainActivity : SDLActivity() {
             val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             NativeBridge.onSetKeyboardToolbarVisible(imeVisible && !NativeBridge.state.value.showBrowser)
             insets
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchImportPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQ_IMPORT_DOCUMENT)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_IMPORT_DOCUMENT && resultCode == Activity.RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            val imported = copyUriToImports(uri)
+            if (imported != null) {
+                NativeBridge.nativeQueueImportFile(imported.absolutePath)
+            }
         }
     }
 
