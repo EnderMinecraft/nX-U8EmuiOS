@@ -176,7 +176,7 @@ set(ASMJIT_STATIC ON CACHE BOOL "Build AsmJit as a static library")
 set(ASMJIT_BUILD_TEST OFF CACHE BOOL "Disable AsmJit tests")
 set(ASMJIT_BUILD_EXAMPLES OFF CACHE BOOL "Disable AsmJit examples")
 
-if(NOT CASIOEMU_WEB AND NOT IOS)
+if(NOT CASIOEMU_WEB AND NOT IOS AND NOT ANDROID)
     message(STATUS "Attempting to add subdirectory: ${ASMJIT_DIR}")
     if(EXISTS "${ASMJIT_DIR}/CMakeLists.txt")
         message(STATUS "Found ${ASMJIT_DIR}/CMakeLists.txt")
@@ -192,7 +192,7 @@ if(NOT CASIOEMU_WEB AND NOT IOS)
         message(WARNING "Target asmjit::asmjit NOT FOUND after add_subdirectory")
     endif()
 else()
-    message(STATUS "Web build: skipping AsmJit; the browser target uses the interpreter")
+    message(STATUS "Skipping AsmJit; this target uses the interpreter")
 endif()
 
 if(NOT ANDROID AND NOT IOS AND NOT CASIOEMU_WEB)
@@ -315,7 +315,7 @@ else()
     )
 endif()
 
-if(NOT CASIOEMU_WEB AND NOT IOS)
+if(NOT CASIOEMU_WEB AND NOT IOS AND NOT ANDROID)
     list(APPEND MAIN_SOURCES ${MAIN_SOURCES_JIT})
 endif()
 list(APPEND MAIN_SOURCES ${MAIN_SOURCES_EPS6800_CORE})
@@ -418,6 +418,8 @@ endif()
 
 if(CASIOEMU_WEB)
     target_compile_definitions(${TARGET_NAME} PRIVATE DISABLE_SENTRY ASMJIT_NO_JIT CASIOEMU_WEB)
+elseif(ANDROID)
+    target_compile_definitions(${TARGET_NAME} PRIVATE DISABLE_SENTRY ASMJIT_NO_JIT)
 else()
     target_compile_definitions(${TARGET_NAME} PRIVATE ASMJIT_STATIC)
 endif()
@@ -629,10 +631,11 @@ else()
         SDL2::SDL2
         SDL2_image::SDL2_image
         #CpuFeatures::cpu_features
-        asmjit::asmjit
     )
     if(ANDROID)
         target_link_libraries(${TARGET_NAME} PRIVATE log mediandk)
+    else()
+        target_link_libraries(${TARGET_NAME} PRIVATE asmjit::asmjit)
     endif()
 endif()
 
@@ -653,17 +656,17 @@ endif()
 
 if(ANDROID)
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_SOURCE_DIR}/app/src/main/assets/locales)
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_SOURCE_DIR}/android/app/src/main/assets/locales)
     foreach(FILE_PATH ${LOCALE_FILES})
         add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${FILE_PATH}
-            ${CMAKE_SOURCE_DIR}/app/src/main/assets/locales/)
+            ${CMAKE_SOURCE_DIR}/android/app/src/main/assets/locales/)
     endforeach()
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CMAKE_CURRENT_SOURCE_DIR}/roms.db
-        ${CMAKE_SOURCE_DIR}/app/src/main/assets/roms.db || ${CMAKE_COMMAND} -E true)
+        ${CMAKE_SOURCE_DIR}/android/app/src/main/assets/roms.db || ${CMAKE_COMMAND} -E true)
 elseif(BUILD_EXECUTABLE AND NOT CASIOEMU_WEB)
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${TARGET_NAME}>/locales)
