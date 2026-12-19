@@ -2,10 +2,14 @@ cmake_minimum_required(VERSION 3.16...3.25)
 
 project(GAME)
 
-enable_language(OBJC OBJCXX)
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
 
 set(SDL_TEST OFF CACHE BOOL "Disable building the SDL_test library" FORCE)
-set(BUILD_EXECUTABLE ON CACHE BOOL "Build the project as an executable" FORCE)
+if(NOT ANDROID)
+    set(BUILD_EXECUTABLE ON CACHE BOOL "Build the project as an executable" FORCE)
+endif()
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
 set(BUILD_MCP_PLUGIN OFF CACHE BOOL "Disable MCP debugger plugin" FORCE)
 

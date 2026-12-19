@@ -1,0 +1,221 @@
+package com.enderminecraft.nxu8emu
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.enderminecraft.nxu8emu.ui.CasioEmuTheme
+import com.enderminecraft.nxu8emu.ui.FloatingToolPill
+import com.enderminecraft.nxu8emu.ui.KeyboardToolbar
+import com.enderminecraft.nxu8emu.ui.ModelBrowserScreen
+import com.enderminecraft.nxu8emu.ui.SettingsSheet
+import org.libsdl.app.SDLActivity
+import java.io.File
+
+class MainActivity : SDLActivity() {
+    private val importLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri ?: return@registerForActivityResult
+        val imported = copyUriToImports(uri)
+        if (imported != null) {
+            NativeBridge.nativeQueueImportFile(imported.absolutePath)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        syncAssetsIfNeeded()
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        NativeBridge.onVibrateRequested = { ms -> vibrate(ms) }
+        NativeBridge.onShareRequested = { path -> shareFile(path) }
+        NativeBridge.onImportRequested = { importLauncher.launch(arrayOf("*/*")) }
+
+        pushSystemTheme()
+
+        val root = mLayout ?: return
+        val composeOverlay = ComposeView(this).apply {
+            setContent {
+                val uiState by NativeBridge.state.collectAsState()
+                var showSettings by remember { mutableStateOf(false) }
+
+                CasioEmuTheme(
+                    followSystemTheme = uiState.followSystemTheme,
+                    darkMode = uiState.isDarkMode
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (uiState.showBrowser) {
+                            ModelBrowserScreen(
+                                models = uiState.models,
+                                onLaunchModel = { NativeBridge.nativeLaunchModel(it) },
+                                onImportModel = { importLauncher.launch(arrayOf("*/*")) },
+                                onOpenSettings = { showSettings = true }
+                            )
+                        }
+
+                        if (uiState.showToolPill) {
+                            FloatingToolPill(
+                                isPaused = uiState.isPaused,
+                                speedMode = uiState.speedMode,
+                                onBack = { NativeBridge.nativeReturnToMenu() },
+                                onTogglePause = { NativeBridge.nativeTogglePause() },
+                                onCycleSpeed = { NativeBridge.nativeCycleSpeedMode() },
+                                onReset = { NativeBridge.nativeResetEmulator() },
+                                onScreenshot = { NativeBridge.nativeTakeScreenshot() },
+                                onOpenTools = { showSettings = true }
+                            )
+                        }
+
+                        if (uiState.showKeyboardToolbar) {
+                            KeyboardToolbar(
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                onAction = { NativeBridge.nativeSendKeyboardToolbarAction(it) },
+                                onPasteClick = {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+                                    if (!text.isNullOrEmpty()) {
+                                        NativeBridge.nativeSetClipboardText(text)
+                                        NativeBridge.nativeSendKeyboardToolbarAction(2)
+                                    }
+                                }
+                            )
+                        }
+
+                        if (showSettings) {
+                            SettingsSheet(
+                                state = uiState,
+                                onDismiss = { showSettings = false },
+                                onUpdate = { updated ->
+                                    NativeBridge.updateState { updated }
+                                    NativeBridge.nativeApplySettings(
+                                        followSystemTheme = updated.followSystemTheme,
+                                        isDarkMode = updated.isDarkMode,
+                                        hapticsEnabled = updated.hapticsEnabled,
+                                        lowPowerMode = updated.lowPowerMode,
+                                        limitEmuSpeed = updated.limitEmuSpeed,
+                                        disableAudioStream = updated.disableAudioStream,
+                                        uiScale = updated.uiScale
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        root.addView(
+            composeOverlay,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.safeDrawing())
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            NativeBridge.nativeSetSafeAreaInsets(
+                bars.top / density,
+                bars.bottom / density,
+                bars.left / density,
+                bars.right / density
+            )
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            NativeBridge.onSetKeyboardToolbarVisible(imeVisible && !NativeBridge.state.value.showBrowser)
+            insets
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        pushSystemTheme()
+    }
+
+    private fun pushSystemTheme() {
+        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        NativeBridge.nativeSetSystemDarkMode(isDark)
+    }
+
+    private fun syncAssetsIfNeeded() {
+        val localesDir = File(filesDir, "locales").apply { mkdirs() }
+        assets.list("locales")?.forEach { name ->
+            if (name.endsWith(".lc")) {
+                assets.open("locales/$name").use { input ->
+                    File(localesDir, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+        val romsDb = File(filesDir, "roms.db")
+        if (!romsDb.exists()) {
+            runCatching {
+                assets.open("roms.db").use { input ->
+                    romsDb.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+    }
+
+    private fun copyUriToImports(uri: Uri): File? {
+        val importsDir = File(filesDir, "imports").apply { mkdirs() }
+        val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "import.bin"
+        val dest = File(importsDir, fileName)
+        return runCatching {
+            contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            }
+            dest
+        }.getOrNull()
+    }
+
+    private fun vibrate(milliseconds: Long) {
+        val duration = milliseconds.coerceIn(1L, 120L)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val mgr = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            mgr.defaultVibrator.vibrate(
+                VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            v.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+
+    private fun shareFile(path: String) {
+        val file = File(path)
+        if (!file.exists()) return
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Share"))
+    }
+}
