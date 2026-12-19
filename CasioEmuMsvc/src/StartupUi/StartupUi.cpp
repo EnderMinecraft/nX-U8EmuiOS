@@ -70,39 +70,17 @@
 #include <android/log.h>
 #include <jni.h>
 
-static JavaVM* g_VM = nullptr;
-
-extern "C"
-{
-	JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
-		g_VM = vm;
-		return JNI_VERSION_1_6;
-	}
-}
-
-// Helper function to get JNIEnv
+// Helper function to get JNIEnv (delegated to SDL2 so static libSDL2.a keeps sole ownership of JNI_OnLoad)
 bool GetJNIEnv(JNIEnv** env) {
-	if (g_VM == nullptr) {
+	if (env == nullptr) {
 		return false;
 	}
-
-	jint result = g_VM->GetEnv((void**)env, JNI_VERSION_1_6);
-	if (result == JNI_EDETACHED) {
-		if (g_VM->AttachCurrentThread(env, nullptr) != 0) {
-			return false;
-		}
-	}
-	else if (result != JNI_OK) {
-		return false;
-	}
-	return true;
+	*env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+	return *env != nullptr;
 }
 
-// Helper function to detach current thread from JVM
+// SDL2 manages JNI thread attachment/detachment automatically.
 void DetachCurrentThread() {
-	if (g_VM != nullptr) {
-		g_VM->DetachCurrentThread();
-	}
 }
 #endif
 
