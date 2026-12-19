@@ -17,6 +17,7 @@ namespace {
 	std::mutex g_callbackMutex;
 	casioemu::mobile::NativeToolMenuCallbacks g_toolCallbacks;
 	casioemu::mobile::NativeModelBrowserCallbacks g_browserCallbacks;
+	std::function<void(const std::string&)> g_pendingPasswordCallback;
 	std::atomic<int> g_keyboardToolbarAction{0};
 	std::atomic<float> g_safeTop{0.0f}, g_safeBottom{0.0f}, g_safeLeft{0.0f}, g_safeRight{0.0f};
 	std::atomic<bool> g_systemDarkMode{false};
@@ -39,6 +40,73 @@ namespace {
 			env->ExceptionClear();
 		}
 		env->DeleteLocalRef(cls);
+	}
+
+	void PushSettingsToKotlin() {
+		const auto& s = ThemeManager::Instance().Settings();
+		CallBridgeStaticVoid(
+			"onSyncSettings",
+			"(ZZZZZZF)V",
+			static_cast<jboolean>(s.followSystemTheme ? JNI_TRUE : JNI_FALSE),
+			static_cast<jboolean>(s.isDarkMode ? JNI_TRUE : JNI_FALSE),
+			static_cast<jboolean>(!s.disableVibration ? JNI_TRUE : JNI_FALSE),
+			static_cast<jboolean>(s.lowPerformanceMode ? JNI_TRUE : JNI_FALSE),
+			static_cast<jboolean>(s.limitEmuSpeed ? JNI_TRUE : JNI_FALSE),
+			static_cast<jboolean>(s.disableAudioStream ? JNI_TRUE : JNI_FALSE),
+			static_cast<jfloat>(s.scale)
+		);
+	}
+
+	void PushModelListToKotlin() {
+		std::function<std::vector<casioemu::mobile::NativeModelEntry>()> getter;
+		{
+			std::lock_guard<std::mutex> lock(g_callbackMutex);
+			getter = g_browserCallbacks.getModels;
+		}
+		if (!getter) return;
+
+		std::vector<casioemu::mobile::NativeModelEntry> models = getter();
+		JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+		if (!env) return;
+
+		jclass strCls = env->FindClass("java/lang/String");
+		const jsize count = static_cast<jsize>(models.size());
+		jobjectArray pathsArr = env->NewObjectArray(count, strCls, nullptr);
+		jobjectArray namesArr = env->NewObjectArray(count, strCls, nullptr);
+		jobjectArray typesArr = env->NewObjectArray(count, strCls, nullptr);
+		jobjectArray versionsArr = env->NewObjectArray(count, strCls, nullptr);
+		jbooleanArray recentsArr = env->NewBooleanArray(count);
+
+		for (jsize i = 0; i < count; ++i) {
+			const auto& m = models[static_cast<size_t>(i)];
+			jstring jPath = env->NewStringUTF(m.path.c_str());
+			jstring jName = env->NewStringUTF(m.name.c_str());
+			jstring jType = env->NewStringUTF(m.type.c_str());
+			jstring jVer = env->NewStringUTF(m.version.c_str());
+			env->SetObjectArrayElement(pathsArr, i, jPath);
+			env->SetObjectArrayElement(namesArr, i, jName);
+			env->SetObjectArrayElement(typesArr, i, jType);
+			env->SetObjectArrayElement(versionsArr, i, jVer);
+			env->DeleteLocalRef(jPath);
+			env->DeleteLocalRef(jName);
+			env->DeleteLocalRef(jType);
+			env->DeleteLocalRef(jVer);
+			jboolean isRec = m.isRecent ? JNI_TRUE : JNI_FALSE;
+			env->SetBooleanArrayRegion(recentsArr, i, 1, &isRec);
+		}
+
+		CallBridgeStaticVoid(
+			"onUpdateModels",
+			"([Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Z)V",
+			pathsArr, namesArr, typesArr, versionsArr, recentsArr
+		);
+
+		env->DeleteLocalRef(pathsArr);
+		env->DeleteLocalRef(namesArr);
+		env->DeleteLocalRef(typesArr);
+		env->DeleteLocalRef(versionsArr);
+		env->DeleteLocalRef(recentsArr);
+		env->DeleteLocalRef(strCls);
 	}
 }
 
@@ -82,6 +150,7 @@ namespace casioemu::mobile {
 	}
 
 	void ApplyNativeThemeOverride() {
+		PushSettingsToKotlin();
 	}
 
 	void SetPendingOpenInFile(const std::string& path) {
@@ -130,6 +199,8 @@ namespace casioemu::mobile {
 			std::lock_guard<std::mutex> lock(g_callbackMutex);
 			g_toolCallbacks = callbacks;
 		}
+		PushSettingsToKotlin();
+
 		JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
 		if (!env) return;
 
@@ -138,7 +209,7 @@ namespace casioemu::mobile {
 		jobjectArray namesArr = env->NewObjectArray(count, strCls, nullptr);
 		jbooleanArray openArr = env->NewBooleanArray(count);
 		for (jsize i = 0; i < count; ++i) {
-			jstring s = env->NewStringUTF(callbacks.toolNames[i].c_str());
+			jstring s = env->NewStringUTF(callbacks.toolNames[static_cast<size_t>(i)].c_str());
 			env->SetObjectArrayElement(namesArr, i, s);
 			env->DeleteLocalRef(s);
 			jboolean isOpen = (callbacks.isToolOpen && callbacks.isToolOpen(i)) ? JNI_TRUE : JNI_FALSE;
@@ -181,17 +252,41 @@ namespace casioemu::mobile {
 			std::lock_guard<std::mutex> lock(g_callbackMutex);
 			g_browserCallbacks = callbacks;
 		}
+		PushSettingsToKotlin();
+		PushModelListToKotlin();
 		CallBridgeStaticVoid("onShowBrowser", "()V");
 	}
 
-	void RefreshNativeModelBrowser() {}
+	void RefreshNativeModelBrowser() {
+		PushModelListToKotlin();
+	}
+
 	void RefreshNativeOnlineModels() {}
 
 	void HideNativeModelBrowser(bool) {
 		CallBridgeStaticVoid("onHideBrowser", "()V");
 	}
 
-	void PromptPassword(const std::string&, const std::string&, std::function<void(const std::string&)>) {}
+	void PromptPassword(
+		const std::string& title,
+		const std::string& message,
+		std::function<void(const std::string& password)> onSubmit) {
+		{
+			std::lock_guard<std::mutex> lock(g_callbackMutex);
+			g_pendingPasswordCallback = std::move(onSubmit);
+		}
+		JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+		if (!env) return;
+		jstring jTitle = env->NewStringUTF(title.c_str());
+		jstring jMsg = env->NewStringUTF(message.c_str());
+		CallBridgeStaticVoid(
+			"onPromptPassword",
+			"(Ljava/lang/String;Ljava/lang/String;)V",
+			jTitle, jMsg
+		);
+		env->DeleteLocalRef(jTitle);
+		env->DeleteLocalRef(jMsg);
+	}
 }
 
 extern "C" {
@@ -253,6 +348,56 @@ Java_com_enderminecraft_nxu8emu_NativeBridge_nativeLaunchModel(
 		fn = g_browserCallbacks.launchModel;
 	}
 	if (fn) fn(p);
+}
+
+JNIEXPORT void JNICALL
+Java_com_enderminecraft_nxu8emu_NativeBridge_nativeReloadModels(JNIEnv*, jclass) {
+	std::function<void()> fn;
+	{
+		std::lock_guard<std::mutex> lock(g_callbackMutex);
+		fn = g_browserCallbacks.reloadModels;
+	}
+	if (fn) fn();
+	PushModelListToKotlin();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_enderminecraft_nxu8emu_NativeBridge_nativeDeleteModel(
+	JNIEnv* env, jclass, jstring path) {
+	if (!path) return JNI_FALSE;
+	const char* cstr = env->GetStringUTFChars(path, nullptr);
+	if (!cstr) return JNI_FALSE;
+	std::string p(cstr);
+	env->ReleaseStringUTFChars(path, cstr);
+	std::function<bool(const std::string&)> fn;
+	{
+		std::lock_guard<std::mutex> lock(g_callbackMutex);
+		fn = g_browserCallbacks.deleteModel;
+	}
+	bool ok = fn ? fn(p) : false;
+	if (ok) PushModelListToKotlin();
+	return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_enderminecraft_nxu8emu_NativeBridge_nativeSubmitPassword(
+	JNIEnv* env, jclass, jstring password, jboolean cancelled) {
+	std::function<void(const std::string&)> fn;
+	{
+		std::lock_guard<std::mutex> lock(g_callbackMutex);
+		fn = std::move(g_pendingPasswordCallback);
+		g_pendingPasswordCallback = nullptr;
+	}
+	if (!fn || cancelled == JNI_TRUE) return;
+	std::string pw;
+	if (password) {
+		const char* cstr = env->GetStringUTFChars(password, nullptr);
+		if (cstr) {
+			pw = cstr;
+			env->ReleaseStringUTFChars(password, cstr);
+		}
+	}
+	fn(pw);
 }
 
 JNIEXPORT void JNICALL

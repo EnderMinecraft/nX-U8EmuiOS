@@ -14,7 +14,14 @@ import android.os.VibratorManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -114,6 +123,55 @@ class MainActivity : SDLActivity() {
                                         disableAudioStream = updated.disableAudioStream,
                                         uiScale = updated.uiScale
                                     )
+                                },
+                                onToggleTool = { index -> NativeBridge.nativeToggleTool(index) },
+                                onCloseAllTools = { NativeBridge.nativeCloseAllTools() }
+                            )
+                        }
+
+                        val prompt = uiState.passwordPrompt
+                        if (prompt != null) {
+                            var passwordInput by remember(prompt) { mutableStateOf("") }
+                            AlertDialog(
+                                onDismissRequest = {
+                                    NativeBridge.updateState { it.copy(passwordPrompt = null) }
+                                    NativeBridge.nativeSubmitPassword("", true)
+                                },
+                                title = { Text(prompt.title) },
+                                text = {
+                                    Column {
+                                        if (prompt.message.isNotEmpty()) {
+                                            Text(
+                                                text = prompt.message,
+                                                modifier = Modifier.padding(bottom = 12.dp)
+                                            )
+                                        }
+                                        OutlinedTextField(
+                                            value = passwordInput,
+                                            onValueChange = { passwordInput = it },
+                                            singleLine = true,
+                                            visualTransformation = PasswordVisualTransformation(),
+                                            label = { Text("Password") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        val value = passwordInput
+                                        NativeBridge.updateState { it.copy(passwordPrompt = null) }
+                                        NativeBridge.nativeSubmitPassword(value, false)
+                                    }) {
+                                        Text("OK")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = {
+                                        NativeBridge.updateState { it.copy(passwordPrompt = null) }
+                                        NativeBridge.nativeSubmitPassword("", true)
+                                    }) {
+                                        Text("Cancel")
+                                    }
                                 }
                             )
                         }

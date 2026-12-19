@@ -11,6 +11,11 @@ data class ModelUiEntry(
     val isRecent: Boolean = false
 )
 
+data class PasswordPromptState(
+    val title: String,
+    val message: String
+)
+
 data class ShellUiState(
     val showBrowser: Boolean = true,
     val showToolPill: Boolean = false,
@@ -26,7 +31,8 @@ data class ShellUiState(
     val lowPowerMode: Boolean = false,
     val limitEmuSpeed: Boolean = false,
     val disableAudioStream: Boolean = true,
-    val uiScale: Float = 1.0f
+    val uiScale: Float = 1.0f,
+    val passwordPrompt: PasswordPromptState? = null
 )
 
 object NativeBridge {
@@ -50,6 +56,54 @@ object NativeBridge {
     @JvmStatic
     fun onHideBrowser() {
         updateState { it.copy(showBrowser = false) }
+    }
+
+    @JvmStatic
+    fun onUpdateModels(
+        paths: Array<String>,
+        names: Array<String>,
+        types: Array<String>,
+        versions: Array<String>,
+        recents: BooleanArray
+    ) {
+        val list = List(paths.size) { i ->
+            ModelUiEntry(
+                path = paths[i],
+                name = names.getOrElse(i) { paths[i] },
+                type = types.getOrElse(i) { "" },
+                version = versions.getOrElse(i) { "" },
+                isRecent = recents.getOrElse(i) { false }
+            )
+        }
+        updateState { it.copy(models = list) }
+    }
+
+    @JvmStatic
+    fun onSyncSettings(
+        followSystemTheme: Boolean,
+        isDarkMode: Boolean,
+        hapticsEnabled: Boolean,
+        lowPowerMode: Boolean,
+        limitEmuSpeed: Boolean,
+        disableAudioStream: Boolean,
+        uiScale: Float
+    ) {
+        updateState {
+            it.copy(
+                followSystemTheme = followSystemTheme,
+                isDarkMode = isDarkMode,
+                hapticsEnabled = hapticsEnabled,
+                lowPowerMode = lowPowerMode,
+                limitEmuSpeed = limitEmuSpeed,
+                disableAudioStream = disableAudioStream,
+                uiScale = uiScale
+            )
+        }
+    }
+
+    @JvmStatic
+    fun onPromptPassword(title: String, message: String) {
+        updateState { it.copy(passwordPrompt = PasswordPromptState(title, message)) }
     }
 
     @JvmStatic
@@ -93,6 +147,9 @@ object NativeBridge {
     external fun nativeSetClipboardText(text: String)
     external fun nativeQueueImportFile(path: String)
     external fun nativeLaunchModel(path: String)
+    external fun nativeReloadModels()
+    external fun nativeDeleteModel(path: String): Boolean
+    external fun nativeSubmitPassword(password: String, cancelled: Boolean)
     external fun nativeReturnToMenu()
     external fun nativeTogglePause()
     external fun nativeCycleSpeedMode()
