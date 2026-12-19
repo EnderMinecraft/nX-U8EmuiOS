@@ -580,23 +580,45 @@ ImVec4 ThemeManager::HSVtoRGB(const ImVec4& hsv) {
 }
 
 ImVec4 ThemeManager::ExtractDominantColor(SDL_Texture* texture, SDL_Renderer* renderer) {
-	if (!texture)
+	if (!texture || !renderer)
 		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
 
-	// Query texture format and size
-	Uint32 format;
-	int w, h;
-	SDL_QueryTexture(texture, &format, nullptr, &w, &h);
-
-	// Create a temporary surface to read pixels
-	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
-	if (!surface)
+	// Query texture size
+	Uint32 format = 0;
+	int w = 0, h = 0;
+	if (SDL_QueryTexture(texture, &format, nullptr, &w, &h) != 0 || w <= 0 || h <= 0)
 		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
 
-	// Render texture to surface
-	SDL_SetRenderTarget(renderer, texture);
-	SDL_RenderReadPixels(renderer, nullptr, surface->format->format, surface->pixels, surface->pitch);
-	SDL_SetRenderTarget(renderer, nullptr);
+	// Render into a small offscreen render-target texture so SDL_RenderReadPixels
+	// never falls back to reading the full Metal backbuffer into a smaller surface.
+	const int targetW = std::min(w, 64);
+	const int targetH = std::min(h, 64);
+	SDL_Texture* targetTex = SDL_CreateTexture(
+		renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, targetW, targetH);
+	if (!targetTex)
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+
+	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, targetW, targetH, 32, SDL_PIXELFORMAT_RGBA32);
+	if (!surface) {
+		SDL_DestroyTexture(targetTex);
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+	}
+
+	SDL_Texture* prevTarget = SDL_GetRenderTarget(renderer);
+	bool readOk = false;
+	if (SDL_SetRenderTarget(renderer, targetTex) == 0) {
+		SDL_RenderClear(renderer);
+		SDL_RenderCopy(renderer, texture, nullptr, nullptr);
+		readOk = (SDL_RenderReadPixels(renderer, nullptr, surface->format->format, surface->pixels, surface->pitch) == 0);
+	}
+	SDL_SetRenderTarget(renderer, prevTarget);
+	SDL_DestroyTexture(targetTex);
+	if (!readOk) {
+		SDL_FreeSurface(surface);
+		return ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+	}
+	w = targetW;
+	h = targetH;
 
 	// Sample pixels and build hue histogram
 	std::map<int, int> hueHistogram;				   // hue bucket (0-35) -> count

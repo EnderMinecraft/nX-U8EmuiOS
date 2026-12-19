@@ -79,33 +79,18 @@ public:
 #endif
 #ifdef CASIOEMU_IOS
 		{
+			auto lcOr = [](const char* key, const char* fallback) -> const char* {
+				const std::string& val = g_local[key];
+				return (!val.empty() && val != key) ? val.c_str() : fallback;
+			};
 			bool hapticEnabled = !setting_DisableVibration;
-			const char* hapticLabel = "Haptic Feedback";
-			const std::string lang = g_local.GetCurrentLanguage();
-			if (lang.rfind("vi", 0) == 0) hapticLabel = "Phản hồi xúc giác";
-			else if (lang.rfind("zh", 0) == 0) hapticLabel = "触觉反馈";
-			else if (lang.rfind("ja", 0) == 0) hapticLabel = "触覚フィードバック";
-			else if (lang.rfind("ko", 0) == 0) hapticLabel = "햅틱 피드백";
-			else if (lang.rfind("ru", 0) == 0) hapticLabel = "Тактильный отклик";
-			else if (lang.rfind("fr", 0) == 0) hapticLabel = "Retour haptique";
-			else if (lang.rfind("de", 0) == 0) hapticLabel = "Haptisches Feedback";
-			else if (lang.rfind("es", 0) == 0) hapticLabel = "Respuesta háptica";
-			if (ImGui::Checkbox(hapticLabel, &hapticEnabled)) {
+			if (ImGui::Checkbox(lcOr("Mobile.HapticFeedback", "Haptic Feedback"), &hapticEnabled)) {
 				setting_DisableVibration = !hapticEnabled;
 				settings.disableVibration = setting_DisableVibration;
 				tm.SaveSettings();
 			}
 			bool classicUi = settings.useClassicUi;
-			const char* classicLabel = "Use Classic ImGui UI";
-			if (lang.rfind("vi", 0) == 0) classicLabel = "Dùng giao diện ImGui cũ";
-			else if (lang.rfind("zh", 0) == 0) classicLabel = "使用经典 ImGui 界面";
-			else if (lang.rfind("ja", 0) == 0) classicLabel = "従来の ImGui UI を使用";
-			else if (lang.rfind("ko", 0) == 0) classicLabel = "클래식 ImGui UI 사용";
-			else if (lang.rfind("ru", 0) == 0) classicLabel = "Классический ImGui UI";
-			else if (lang.rfind("fr", 0) == 0) classicLabel = "Interface ImGui classique";
-			else if (lang.rfind("de", 0) == 0) classicLabel = "Klassische ImGui-Oberfläche";
-			else if (lang.rfind("es", 0) == 0) classicLabel = "Usar interfaz ImGui clásica";
-			if (ImGui::Checkbox(classicLabel, &classicUi)) {
+			if (ImGui::Checkbox(lcOr("Mobile.UseClassicUi", "Use Classic ImGui UI"), &classicUi)) {
 				settings.useClassicUi = classicUi;
 				tm.SaveSettings();
 			}
@@ -115,30 +100,12 @@ public:
 				tm.SaveSettings();
 			}
 			bool capSpeed = settings.limitEmuSpeed;
-			const char* capLabel = "Limit Emulator Speed";
-			if (lang.rfind("vi", 0) == 0) capLabel = "Giới hạn tốc độ giả lập";
-			else if (lang.rfind("zh", 0) == 0) capLabel = "限制模拟器速度";
-			else if (lang.rfind("ja", 0) == 0) capLabel = "エミュレータ速度を制限";
-			else if (lang.rfind("ko", 0) == 0) capLabel = "에뮬레이터 속도 제한";
-			else if (lang.rfind("ru", 0) == 0) capLabel = "Ограничить скорость эмулятора";
-			else if (lang.rfind("fr", 0) == 0) capLabel = "Limiter la vitesse";
-			else if (lang.rfind("de", 0) == 0) capLabel = "Emulator-Tempo begrenzen";
-			else if (lang.rfind("es", 0) == 0) capLabel = "Limitar velocidad del emulador";
-			if (ImGui::Checkbox(capLabel, &capSpeed)) {
+			if (ImGui::Checkbox(lcOr("Mobile.LimitEmuSpeed", "Limit Emulator Speed"), &capSpeed)) {
 				settings.limitEmuSpeed = capSpeed;
 				tm.SaveSettings();
 			}
 			bool disableAudio = settings.disableAudioStream;
-			const char* audioLabel = "Disable Audio Stream";
-			if (lang.rfind("vi", 0) == 0) audioLabel = "Tắt luồng âm thanh";
-			else if (lang.rfind("zh", 0) == 0) audioLabel = "禁用音频流";
-			else if (lang.rfind("ja", 0) == 0) audioLabel = "オーディオストリームを無効化";
-			else if (lang.rfind("ko", 0) == 0) audioLabel = "오디오 스트림 비활성화";
-			else if (lang.rfind("ru", 0) == 0) audioLabel = "Отключить аудиопоток";
-			else if (lang.rfind("fr", 0) == 0) audioLabel = "Désactiver le flux audio";
-			else if (lang.rfind("de", 0) == 0) audioLabel = "Audiostream deaktivieren";
-			else if (lang.rfind("es", 0) == 0) audioLabel = "Desactivar flujo de audio";
-			if (ImGui::Checkbox(audioLabel, &disableAudio)) {
+			if (ImGui::Checkbox(lcOr("Mobile.DisableAudioStream", "Disable Audio Stream"), &disableAudio)) {
 				settings.disableAudioStream = disableAudio;
 				tm.SaveSettings();
 			}

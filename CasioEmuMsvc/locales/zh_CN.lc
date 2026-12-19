@@ -435,3 +435,8 @@ StartupUI.UpdateLater=稍后
 StartupUI.UpdateDismissToday=今日不再提醒
 
 placeholder2=a)"
+
+Mobile.HapticFeedback=触觉反馈
+Mobile.UseClassicUi=使用经典 ImGui 界面
+Mobile.LimitEmuSpeed=限制模拟器速度
+Mobile.DisableAudioStream=禁用音频流

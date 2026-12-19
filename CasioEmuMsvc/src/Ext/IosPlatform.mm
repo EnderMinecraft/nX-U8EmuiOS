@@ -21,7 +21,7 @@
 
 static void DismissIosKeyboard();
 
-namespace casioemu::ios {
+namespace casioemu::mobile {
 
 std::string GetDocumentsPath() {
 	@autoreleasepool {
@@ -59,7 +59,10 @@ void SyncBundleResources() {
 			for (NSString* file in files) {
 				NSString* src = [bundleLocales stringByAppendingPathComponent:file];
 				NSString* dst = [docsLocales stringByAppendingPathComponent:file];
-				if (![fm fileExistsAtPath:dst]) {
+				if ([file hasSuffix:@".lc"]) {
+					[fm removeItemAtPath:dst error:nil];
+					[fm copyItemAtPath:src toPath:dst error:nil];
+				} else if (![fm fileExistsAtPath:dst]) {
 					[fm copyItemAtPath:src toPath:dst error:nil];
 				}
 			}
@@ -281,7 +284,7 @@ std::string GetSystemCJKFontPath(const std::string& preference, int* font_no) {
 static UIVisualEffectView* g_nativeToolPillContainer = nil;
 static UIVisualEffectView* g_nativeMenuPillContainer = nil;
 static NativeToolMenuCallbacks g_toolCallbacks;
-static casioemu::ios::NativeModelBrowserCallbacks g_browserCallbacks;
+static casioemu::mobile::NativeModelBrowserCallbacks g_browserCallbacks;
 static UINavigationController* g_browserNavController = nil;
 static UIViewController* g_ipadBrowserHostController = nil;
 static UISplitViewController* g_ipadBrowserSplitController = nil;
@@ -548,7 +551,7 @@ static UIWindow* FindKeyUIWindow() {
 	return nil;
 }
 
-} // namespace casioemu::ios
+} // namespace casioemu::mobile
 
 static UIImage* SafeSystemImage(NSString* primary, NSString* fallback) {
 	UIImage* img = [UIImage systemImageNamed:primary];
@@ -638,11 +641,11 @@ static NSString* LocalizedSheetString(
 }
 
 - (NSInteger)logicalSection:(NSInteger)section {
-	return casioemu::ios::IsIpad() ? (section + 1) : section;
+	return casioemu::mobile::IsIpad() ? (section + 1) : section;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView {
-	return casioemu::ios::IsIpad() ? 2 : 3;
+	return casioemu::mobile::IsIpad() ? 2 : 3;
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section {
@@ -657,7 +660,7 @@ static NSString* LocalizedSheetString(
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
 	NSInteger sec = [self logicalSection:section];
 	if (sec == 0) return 4;
-	if (sec == 1) return static_cast<NSInteger>(casioemu::ios::g_toolCallbacks.toolNames.size());
+	if (sec == 1) return static_cast<NSInteger>(casioemu::mobile::g_toolCallbacks.toolNames.size());
 	return 2;
 }
 
@@ -675,13 +678,13 @@ static NSString* LocalizedSheetString(
 	NSInteger sec = [self logicalSection:indexPath.section];
 	if (sec == 0) {
 		if (indexPath.row == 0) {
-			bool paused = casioemu::ios::g_toolCallbacks.isPaused ? casioemu::ios::g_toolCallbacks.isPaused() : false;
+			bool paused = casioemu::mobile::g_toolCallbacks.isPaused ? casioemu::mobile::g_toolCallbacks.isPaused() : false;
 			cell.textLabel.text = paused
 			    ? LocalizedSheetString("CodeViewer.Continue", "Resume", "Tiếp tục", "继续运行", "実行を継続", "계속", "Продолжить", "Continuer", "Fortsetzen", "Continuar")
 			    : LocalizedSheetString("CodeViewer.Pause", "Pause", "Tạm dừng", "暂停", "一時停止", "일시 중지", "Пауза", "Pause", "Pause", "Pausa");
 			cell.imageView.image = [UIImage systemImageNamed:(paused ? @"play.fill" : @"pause.fill")];
 		} else if (indexPath.row == 1) {
-			int spd = casioemu::ios::g_toolCallbacks.getSpeedMode ? casioemu::ios::g_toolCallbacks.getSpeedMode() : 0;
+			int spd = casioemu::mobile::g_toolCallbacks.getSpeedMode ? casioemu::mobile::g_toolCallbacks.getSpeedMode() : 0;
 			NSString* speedLabel = LocalizedSheetString(nullptr, "Speed", "Tốc độ", "速度", "速度", "속도", "Скорость", "Vitesse", "Tempo", "Velocidad");
 			cell.textLabel.text = [NSString stringWithFormat:@"%@: %dx", speedLabel, (spd == 2) ? 4 : ((spd == 1) ? 2 : 1)];
 			cell.imageView.image = [UIImage systemImageNamed:@"hare.fill"];
@@ -694,9 +697,9 @@ static NSString* LocalizedSheetString(
 		}
 	} else if (sec == 1) {
 		int idx = static_cast<int>(indexPath.row);
-		if (idx >= 0 && idx < static_cast<int>(casioemu::ios::g_toolCallbacks.toolNames.size())) {
-			cell.textLabel.text = [NSString stringWithUTF8String:casioemu::ios::g_toolCallbacks.toolNames[idx].c_str()] ?: @"Tool";
-			bool isOpen = casioemu::ios::g_toolCallbacks.isToolOpen ? casioemu::ios::g_toolCallbacks.isToolOpen(idx) : false;
+		if (idx >= 0 && idx < static_cast<int>(casioemu::mobile::g_toolCallbacks.toolNames.size())) {
+			cell.textLabel.text = [NSString stringWithUTF8String:casioemu::mobile::g_toolCallbacks.toolNames[idx].c_str()] ?: @"Tool";
+			bool isOpen = casioemu::mobile::g_toolCallbacks.isToolOpen ? casioemu::mobile::g_toolCallbacks.isToolOpen(idx) : false;
 			cell.accessoryType = isOpen ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
 		}
 	} else {
@@ -717,35 +720,35 @@ static NSString* LocalizedSheetString(
 	[tableView deselectRowAtIndexPath:indexPath animated:YES];
 	NSInteger sec = [self logicalSection:indexPath.section];
 	if (sec == 0) {
-		if (indexPath.row == 0 && casioemu::ios::g_toolCallbacks.togglePause) {
-			casioemu::ios::g_toolCallbacks.togglePause();
-			casioemu::ios::RefreshIpadQuickPill();
+		if (indexPath.row == 0 && casioemu::mobile::g_toolCallbacks.togglePause) {
+			casioemu::mobile::g_toolCallbacks.togglePause();
+			casioemu::mobile::RefreshIpadQuickPill();
 			[tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
-		} else if (indexPath.row == 1 && casioemu::ios::g_toolCallbacks.cycleSpeedMode) {
-			casioemu::ios::g_toolCallbacks.cycleSpeedMode();
+		} else if (indexPath.row == 1 && casioemu::mobile::g_toolCallbacks.cycleSpeedMode) {
+			casioemu::mobile::g_toolCallbacks.cycleSpeedMode();
 			[tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
-		} else if (indexPath.row == 2 && casioemu::ios::g_toolCallbacks.resetEmulator) {
-			casioemu::ios::g_toolCallbacks.resetEmulator();
+		} else if (indexPath.row == 2 && casioemu::mobile::g_toolCallbacks.resetEmulator) {
+			casioemu::mobile::g_toolCallbacks.resetEmulator();
 			[self dismissViewControllerAnimated:YES completion:nil];
-		} else if (indexPath.row == 3 && casioemu::ios::g_toolCallbacks.takeScreenshot) {
+		} else if (indexPath.row == 3 && casioemu::mobile::g_toolCallbacks.takeScreenshot) {
 			[self dismissViewControllerAnimated:YES completion:^{
-				casioemu::ios::g_toolCallbacks.takeScreenshot();
+				casioemu::mobile::g_toolCallbacks.takeScreenshot();
 			}];
 		}
 	} else if (sec == 1) {
 		int idx = static_cast<int>(indexPath.row);
-		if (casioemu::ios::g_toolCallbacks.toggleTool) {
-			casioemu::ios::g_toolCallbacks.toggleTool(idx);
+		if (casioemu::mobile::g_toolCallbacks.toggleTool) {
+			casioemu::mobile::g_toolCallbacks.toggleTool(idx);
 		}
 		[tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
 	} else {
-		if (indexPath.row == 0 && casioemu::ios::g_toolCallbacks.closeAllTools) {
-			casioemu::ios::g_toolCallbacks.closeAllTools();
+		if (indexPath.row == 0 && casioemu::mobile::g_toolCallbacks.closeAllTools) {
+			casioemu::mobile::g_toolCallbacks.closeAllTools();
 			[tableView reloadData];
-		} else if (indexPath.row == 1 && casioemu::ios::g_toolCallbacks.returnToMenu) {
+		} else if (indexPath.row == 1 && casioemu::mobile::g_toolCallbacks.returnToMenu) {
 			DismissIosKeyboard();
 			[self dismissViewControllerAnimated:YES completion:^{
-				casioemu::ios::g_toolCallbacks.returnToMenu();
+				casioemu::mobile::g_toolCallbacks.returnToMenu();
 			}];
 		}
 	}
@@ -880,7 +883,7 @@ static NSString* LocalizedSheetString(
 		} else if (indexPath.row == 5) {
 			UITableViewCell* bgCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
 			bgCell.textLabel.text = LocalizedSheetString(nullptr, "Background Image", "Hình nền", "背景图片", "背景画像", "배경 이미지", "Фоновое изображение", "Image de fond", "Hintergrundbild", "Imagen de fondo");
-			BOOL hasBg = std::filesystem::exists(casioemu::ios::GetDocumentsPath() + "/background.jpg");
+			BOOL hasBg = std::filesystem::exists(casioemu::mobile::GetDocumentsPath() + "/background.jpg");
 			bgCell.detailTextLabel.text = hasBg
 			    ? LocalizedSheetString(nullptr, "Custom", "Tùy chỉnh", "自定义", "カスタム", "사용자 지정", "Своё", "Personnalisée", "Benutzerdef.", "Personalizada")
 			    : LocalizedSheetString(nullptr, "Default", "Mặc định", "默认", "デフォルト", "기본값", "По умолч.", "Par défaut", "Standard", "Predet.");
@@ -889,19 +892,19 @@ static NSString* LocalizedSheetString(
 		} else if (indexPath.row == 6) {
 			cell.textLabel.text = @"UI Style";
 			NSString* curTitle = settings.useClassicUi ? @"Classic (ImGui)"
-			    : (casioemu::ios::IsIpad() ? @"iPad" : @"iPhone");
+			    : (casioemu::mobile::IsIpad() ? @"iPad" : @"iPhone");
 			UIButton* btn = MakeNativeDropdownButton(curTitle);
 			__weak CasioBrowserSettingsViewController* weakSelf = self;
 			UIAction* iphoneAct = [UIAction actionWithTitle:@"iPhone" image:[UIImage systemImageNamed:@"iphone"] identifier:nil handler:^(UIAction* a) {
 				CasioBrowserSettingsViewController* strongSelf = weakSelf;
 				if (strongSelf) [strongSelf applyUiStyle:0];
 			}];
-			if (!settings.useClassicUi && !casioemu::ios::IsIpad()) iphoneAct.state = UIMenuElementStateOn;
+			if (!settings.useClassicUi && !casioemu::mobile::IsIpad()) iphoneAct.state = UIMenuElementStateOn;
 			UIAction* ipadAct = [UIAction actionWithTitle:@"iPad" image:[UIImage systemImageNamed:@"ipad"] identifier:nil handler:^(UIAction* a) {
 				CasioBrowserSettingsViewController* strongSelf = weakSelf;
 				if (strongSelf) [strongSelf applyUiStyle:1];
 			}];
-			if (!settings.useClassicUi && casioemu::ios::IsIpad()) ipadAct.state = UIMenuElementStateOn;
+			if (!settings.useClassicUi && casioemu::mobile::IsIpad()) ipadAct.state = UIMenuElementStateOn;
 			UIAction* classicAct = [UIAction actionWithTitle:@"Classic (ImGui)" image:[UIImage systemImageNamed:@"terminal"] identifier:nil handler:^(UIAction* a) {
 				CasioBrowserSettingsViewController* strongSelf = weakSelf;
 				if (strongSelf) [strongSelf applyUiStyle:2];
@@ -961,7 +964,7 @@ static NSString* LocalizedSheetString(
 - (void)documentPicker:(UIDocumentPickerViewController*)controller didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
 	NSURL* url = urls.firstObject;
 	if (!url || !url.path) return;
-	std::string dest = casioemu::ios::GetDocumentsPath() + "/background.jpg";
+	std::string dest = casioemu::mobile::GetDocumentsPath() + "/background.jpg";
 	std::error_code ec;
 	std::filesystem::copy_file(std::filesystem::path([url.path UTF8String]), std::filesystem::path(dest),
 	                           std::filesystem::copy_options::overwrite_existing, ec);
@@ -998,14 +1001,14 @@ static NSString* LocalizedSheetString(
 		tm.Settings().useClassicUi = true;
 		tm.SaveSettings();
 		[self dismissViewControllerAnimated:YES completion:^{
-			casioemu::ios::HideNativeModelBrowser(false);
+			casioemu::mobile::HideNativeModelBrowser(false);
 		}];
 	} else {
 		tm.Settings().useClassicUi = false;
 		tm.SaveSettings();
-		casioemu::ios::SetUseIpadUi(style == 1);
+		casioemu::mobile::SetUseIpadUi(style == 1);
 		[self dismissViewControllerAnimated:YES completion:^{
-			casioemu::ios::ShowNativeModelBrowser(casioemu::ios::g_browserCallbacks);
+			casioemu::mobile::ShowNativeModelBrowser(casioemu::mobile::g_browserCallbacks);
 		}];
 	}
 }
@@ -1023,7 +1026,7 @@ static NSString* LocalizedSheetString(
 		} else {
 			tm.SetDarkMode();
 		}
-		casioemu::ios::ApplyNativeThemeOverride();
+		casioemu::mobile::ApplyNativeThemeOverride();
 		if (self.navigationController) {
 			self.navigationController.overrideUserInterfaceStyle = settings.followSystemTheme
 			    ? UIUserInterfaceStyleUnspecified
@@ -1031,7 +1034,7 @@ static NSString* LocalizedSheetString(
 		}
 		[tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
 	} else if (indexPath.section == 1 && indexPath.row == 5) {
-		std::string bgPath = casioemu::ios::GetDocumentsPath() + "/background.jpg";
+		std::string bgPath = casioemu::mobile::GetDocumentsPath() + "/background.jpg";
 		if (std::filesystem::exists(bgPath)) {
 			UIAlertController* sheet = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
 			NSString* chooseTitle = LocalizedSheetString(nullptr, "Choose Image", "Chọn ảnh", "选择图片", "画像を選択", "이미지 선택", "Выбрать", "Choisir une image", "Bild wählen", "Elegir imagen");
@@ -1079,14 +1082,14 @@ static NSString* LocalizedSheetString(
 
 
 @interface CasioModelPreviewViewController : UIViewController
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model;
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model;
 @end
 
 @implementation CasioModelPreviewViewController {
-	casioemu::ios::NativeModelEntry _model;
+	casioemu::mobile::NativeModelEntry _model;
 }
 
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model {
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model {
 	self = [super init];
 	if (self) {
 		_model = model;
@@ -1170,14 +1173,14 @@ static NSString* LocalizedSheetString(
 @end
 
 @interface CasioModelButtonsViewController : UIViewController <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model
-                       config:(casioemu::ios::NativeModelAdvancedConfig*)config
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model
+                       config:(casioemu::mobile::NativeModelAdvancedConfig*)config
                      onChange:(void (^)(void))onChange;
 @end
 
 @implementation CasioModelButtonsViewController {
-	casioemu::ios::NativeModelEntry _model;
-	casioemu::ios::NativeModelAdvancedConfig* _config;
+	casioemu::mobile::NativeModelEntry _model;
+	casioemu::mobile::NativeModelAdvancedConfig* _config;
 	void (^_onChange)(void);
 	UIScrollView* _previewScroll;
 	UIView* _canvasView;
@@ -1198,8 +1201,8 @@ static NSString* LocalizedSheetString(
 	CGFloat _canvasH;
 }
 
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model
-                       config:(casioemu::ios::NativeModelAdvancedConfig*)config
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model
+                       config:(casioemu::mobile::NativeModelAdvancedConfig*)config
                      onChange:(void (^)(void))onChange {
 	self = [super init];
 	if (self) {
@@ -1481,19 +1484,19 @@ static NSString* LocalizedSheetString(
 @end
 
 @interface CasioModelSpriteDetailViewController : UITableViewController
-- (instancetype)initWithSprite:(casioemu::ios::NativeSpriteEntry*)sprite
+- (instancetype)initWithSprite:(casioemu::mobile::NativeSpriteEntry*)sprite
                      imagePath:(const std::string&)imagePath
                       onChange:(void (^)(void))onChange;
 @end
 
 @implementation CasioModelSpriteDetailViewController {
-	casioemu::ios::NativeSpriteEntry* _sprite;
+	casioemu::mobile::NativeSpriteEntry* _sprite;
 	std::string _imagePath;
 	void (^_onChange)(void);
 	UITextField* _fields[8];
 }
 
-- (instancetype)initWithSprite:(casioemu::ios::NativeSpriteEntry*)sprite
+- (instancetype)initWithSprite:(casioemu::mobile::NativeSpriteEntry*)sprite
                      imagePath:(const std::string&)imagePath
                       onChange:(void (^)(void))onChange {
 	self = [super initWithStyle:UITableViewStyleInsetGrouped];
@@ -1569,19 +1572,19 @@ static NSString* LocalizedSheetString(
 @end
 
 @interface CasioModelSpritesViewController : UITableViewController
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model
-                       config:(casioemu::ios::NativeModelAdvancedConfig*)config
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model
+                       config:(casioemu::mobile::NativeModelAdvancedConfig*)config
                      onChange:(void (^)(void))onChange;
 @end
 
 @implementation CasioModelSpritesViewController {
-	casioemu::ios::NativeModelEntry _model;
-	casioemu::ios::NativeModelAdvancedConfig* _config;
+	casioemu::mobile::NativeModelEntry _model;
+	casioemu::mobile::NativeModelAdvancedConfig* _config;
 	void (^_onChange)(void);
 }
 
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model
-                       config:(casioemu::ios::NativeModelAdvancedConfig*)config
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model
+                       config:(casioemu::mobile::NativeModelAdvancedConfig*)config
                      onChange:(void (^)(void))onChange {
 	self = [super initWithStyle:UITableViewStyleInsetGrouped];
 	if (self) {
@@ -1627,15 +1630,15 @@ static NSString* LocalizedSheetString(
 @end
 
 @interface CasioModelStatusViewController : UITableViewController
-- (instancetype)initWithConfig:(casioemu::ios::NativeModelAdvancedConfig*)config onChange:(void (^)(void))onChange;
+- (instancetype)initWithConfig:(casioemu::mobile::NativeModelAdvancedConfig*)config onChange:(void (^)(void))onChange;
 @end
 
 @implementation CasioModelStatusViewController {
-	casioemu::ios::NativeModelAdvancedConfig* _config;
+	casioemu::mobile::NativeModelAdvancedConfig* _config;
 	void (^_onChange)(void);
 }
 
-- (instancetype)initWithConfig:(casioemu::ios::NativeModelAdvancedConfig*)config onChange:(void (^)(void))onChange {
+- (instancetype)initWithConfig:(casioemu::mobile::NativeModelAdvancedConfig*)config onChange:(void (^)(void))onChange {
 	self = [super initWithStyle:UITableViewStyleInsetGrouped];
 	if (self) {
 		_config = config;
@@ -1689,12 +1692,12 @@ static NSString* LocalizedSheetString(
 @end
 
 @interface CasioModelEditViewController : UITableViewController
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model onSaved:(void (^)(void))onSaved;
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model onSaved:(void (^)(void))onSaved;
 @end
 
 @implementation CasioModelEditViewController {
-	casioemu::ios::NativeModelEntry _model;
-	casioemu::ios::NativeModelAdvancedConfig _adv;
+	casioemu::mobile::NativeModelEntry _model;
+	casioemu::mobile::NativeModelAdvancedConfig _adv;
 	BOOL _hasAdv;
 	BOOL _showAdvanced;
 	UITextField* _nameField;
@@ -1714,15 +1717,15 @@ static NSString* LocalizedSheetString(
 	void (^_onSaved)(void);
 }
 
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model onSaved:(void (^)(void))onSaved {
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model onSaved:(void (^)(void))onSaved {
 	self = [super initWithStyle:UITableViewStyleInsetGrouped];
 	if (self) {
 		_model = model;
 		_onSaved = [onSaved copy];
 		_hasAdv = NO;
 		_showAdvanced = NO;
-		if (casioemu::ios::g_browserCallbacks.getModelAdvancedConfig) {
-			_hasAdv = casioemu::ios::g_browserCallbacks.getModelAdvancedConfig(_model.path, _adv);
+		if (casioemu::mobile::g_browserCallbacks.getModelAdvancedConfig) {
+			_hasAdv = casioemu::mobile::g_browserCallbacks.getModelAdvancedConfig(_model.path, _adv);
 		}
 	}
 	return self;
@@ -1850,8 +1853,8 @@ static NSString* LocalizedSheetString(
 	NSString* clockStr = [_clockField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
 	std::string clockHz = (clockStr.length > 0) ? std::string([clockStr UTF8String]) : "";
 	std::string err;
-	if (casioemu::ios::g_browserCallbacks.editModel) {
-		BOOL ok = casioemu::ios::g_browserCallbacks.editModel(
+	if (casioemu::mobile::g_browserCallbacks.editModel) {
+		BOOL ok = casioemu::mobile::g_browserCallbacks.editModel(
 		    _model.path,
 		    std::string([newName UTF8String]),
 		    _realHwSwitch.isOn,
@@ -1869,7 +1872,7 @@ static NSString* LocalizedSheetString(
 			return;
 		}
 	}
-	if (_hasAdv && casioemu::ios::g_browserCallbacks.saveModelAdvancedConfig) {
+	if (_hasAdv && casioemu::mobile::g_browserCallbacks.saveModelAdvancedConfig) {
 		_adv.interfacePath = std::string([(_ifaceField.text ?: @"") UTF8String]);
 		_adv.romPath = std::string([(_romField.text ?: @"") UTF8String]);
 		_adv.flashPath = std::string([(_flashField.text ?: @"") UTF8String]);
@@ -1879,7 +1882,7 @@ static NSString* LocalizedSheetString(
 			_adv.inkG = static_cast<unsigned char>(std::clamp(static_cast<int>(lround(g * 255.0)), 0, 255));
 			_adv.inkB = static_cast<unsigned char>(std::clamp(static_cast<int>(lround(b * 255.0)), 0, 255));
 		}
-		BOOL okAdv = casioemu::ios::g_browserCallbacks.saveModelAdvancedConfig(_model.path, _adv, err);
+		BOOL okAdv = casioemu::mobile::g_browserCallbacks.saveModelAdvancedConfig(_model.path, _adv, err);
 		if (!okAdv) {
 			UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Error"
 			                                                               message:[NSString stringWithUTF8String:err.c_str()] ?: @"Failed to save advanced config"
@@ -2100,16 +2103,16 @@ static NSString* LocalizedSheetString(
 @end
 
 @interface CasioModelExportViewController : UITableViewController
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model;
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model;
 @end
 
 @implementation CasioModelExportViewController {
-	casioemu::ios::NativeModelEntry _model;
+	casioemu::mobile::NativeModelEntry _model;
 	UISwitch* _noEncryptSwitch;
 	UITextField* _passwordField;
 }
 
-- (instancetype)initWithModel:(const casioemu::ios::NativeModelEntry&)model {
+- (instancetype)initWithModel:(const casioemu::mobile::NativeModelEntry&)model {
 	self = [super initWithStyle:UITableViewStyleInsetGrouped];
 	if (self) {
 		_model = model;
@@ -2142,8 +2145,8 @@ static NSString* LocalizedSheetString(
 	std::string pwd = (_passwordField.text && _passwordField.text.length > 0) ? std::string([_passwordField.text UTF8String]) : "";
 	std::string outPath, err;
 	BOOL ok = NO;
-	if (casioemu::ios::g_browserCallbacks.exportModel) {
-		ok = casioemu::ios::g_browserCallbacks.exportModel(_model.path, useEncryption, pwd, outPath, err);
+	if (casioemu::mobile::g_browserCallbacks.exportModel) {
+		ok = casioemu::mobile::g_browserCallbacks.exportModel(_model.path, useEncryption, pwd, outPath, err);
 	}
 	if (!ok) {
 		UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Export Error"
@@ -2154,7 +2157,7 @@ static NSString* LocalizedSheetString(
 		return;
 	}
 	[self dismissViewControllerAnimated:YES completion:^{
-		casioemu::ios::ShareFile(outPath);
+		casioemu::mobile::ShareFile(outPath);
 	}];
 }
 
@@ -2209,8 +2212,8 @@ static NSString* LocalizedSheetString(
 @end
 
 @implementation CasioOnlineModelsViewController {
-	casioemu::ios::NativeOnlineState _state;
-	std::vector<casioemu::ios::NativeOnlineModel> _filtered;
+	casioemu::mobile::NativeOnlineState _state;
+	std::vector<casioemu::mobile::NativeOnlineModel> _filtered;
 	UISearchController* _searchController;
 	UITextField* _apiField;
 	UITextField* _keyIdField;
@@ -2292,20 +2295,20 @@ static NSString* LocalizedSheetString(
 - (void)viewDidDisappear:(BOOL)animated {
 	[super viewDidDisappear:animated];
 	if (self.isBeingDismissed || self.navigationController.isBeingDismissed) {
-		if (casioemu::ios::g_onlineNavController == self.navigationController) {
-			casioemu::ios::g_onlineNavController = nil;
+		if (casioemu::mobile::g_onlineNavController == self.navigationController) {
+			casioemu::mobile::g_onlineNavController = nil;
 		}
 	}
 }
 
 - (void)onDone {
 	[self dismissViewControllerAnimated:YES completion:^{
-		casioemu::ios::g_onlineNavController = nil;
+		casioemu::mobile::g_onlineNavController = nil;
 	}];
 }
 
 - (void)syncDebugKeys {
-	if (_state.debugApiKeyEnabled && casioemu::ios::g_browserCallbacks.setDebugOnlineKeys) {
+	if (_state.debugApiKeyEnabled && casioemu::mobile::g_browserCallbacks.setDebugOnlineKeys) {
 		NSString* nsKid = _keyIdField.text ?: @"";
 		NSString* nsKb64 = _keyB64Field.text ?: @"";
 		NSString* nsSkid = _serverKeyIdField.text ?: @"";
@@ -2315,7 +2318,7 @@ static NSString* LocalizedSheetString(
 		[defs setObject:nsKb64 forKey:@"CasioOnlineDebugBuildKeyB64"];
 		[defs setObject:nsSkid forKey:@"CasioOnlineDebugServerKeyId"];
 		[defs setObject:nsSpk forKey:@"CasioOnlineDebugServerPubKeyB64"];
-		casioemu::ios::g_browserCallbacks.setDebugOnlineKeys(
+		casioemu::mobile::g_browserCallbacks.setDebugOnlineKeys(
 		    std::string([nsKid UTF8String]),
 		    std::string([nsKb64 UTF8String]),
 		    std::string([nsSkid UTF8String]),
@@ -2327,8 +2330,8 @@ static NSString* LocalizedSheetString(
 	[self.view endEditing:YES];
 	[self syncDebugKeys];
 	std::string api = _apiField.text ? std::string([_apiField.text UTF8String]) : "";
-	if (casioemu::ios::g_browserCallbacks.onlineRefresh) {
-		casioemu::ios::g_browserCallbacks.onlineRefresh(api);
+	if (casioemu::mobile::g_browserCallbacks.onlineRefresh) {
+		casioemu::mobile::g_browserCallbacks.onlineRefresh(api);
 	}
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 		[sender endRefreshing];
@@ -2336,8 +2339,8 @@ static NSString* LocalizedSheetString(
 }
 
 - (void)reloadOnlineState {
-	if (casioemu::ios::g_browserCallbacks.getOnlineState) {
-		_state = casioemu::ios::g_browserCallbacks.getOnlineState();
+	if (casioemu::mobile::g_browserCallbacks.getOnlineState) {
+		_state = casioemu::mobile::g_browserCallbacks.getOnlineState();
 	}
 	if (_apiField && (!_apiField.isFirstResponder) && !_state.apiUrl.empty()) {
 		_apiField.text = [NSString stringWithUTF8String:_state.apiUrl.c_str()] ?: @"";
@@ -2511,25 +2514,25 @@ static NSString* LocalizedSheetString(
 		NSInteger actionStart = _state.debugApiKeyEnabled ? 5 : 1;
 		if (indexPath.row == actionStart) {
 			if (_state.signedIn) {
-				if (casioemu::ios::g_browserCallbacks.onlineRefresh) {
-					casioemu::ios::g_browserCallbacks.onlineRefresh(api);
+				if (casioemu::mobile::g_browserCallbacks.onlineRefresh) {
+					casioemu::mobile::g_browserCallbacks.onlineRefresh(api);
 				}
 			} else if (!_state.busy) {
-				if (casioemu::ios::g_browserCallbacks.onlineLogin) {
-					casioemu::ios::g_browserCallbacks.onlineLogin(api);
+				if (casioemu::mobile::g_browserCallbacks.onlineLogin) {
+					casioemu::mobile::g_browserCallbacks.onlineLogin(api);
 				}
 			}
 		} else if (indexPath.row == actionStart + 1 && _state.signedIn) {
-			if (casioemu::ios::g_browserCallbacks.onlineLogout) {
-				casioemu::ios::g_browserCallbacks.onlineLogout();
+			if (casioemu::mobile::g_browserCallbacks.onlineLogout) {
+				casioemu::mobile::g_browserCallbacks.onlineLogout();
 			}
 		}
 		return;
 	}
 	if (_filtered.empty() || _state.busy) return;
 	const std::string modelId = _filtered[indexPath.row].id;
-	if (casioemu::ios::g_browserCallbacks.onlineDownload) {
-		casioemu::ios::g_browserCallbacks.onlineDownload(modelId);
+	if (casioemu::mobile::g_browserCallbacks.onlineDownload) {
+		casioemu::mobile::g_browserCallbacks.onlineDownload(modelId);
 	}
 }
 
@@ -2540,9 +2543,9 @@ static NSString* LocalizedSheetString(
 @end
 
 @implementation CasioModelBrowserViewController {
-	std::vector<casioemu::ios::NativeModelEntry> _allModels;
-	std::vector<casioemu::ios::NativeModelEntry> _recentModels;
-	std::vector<casioemu::ios::NativeModelEntry> _filteredModels;
+	std::vector<casioemu::mobile::NativeModelEntry> _allModels;
+	std::vector<casioemu::mobile::NativeModelEntry> _recentModels;
+	std::vector<casioemu::mobile::NativeModelEntry> _filteredModels;
 	UISearchController* _searchController;
 	UISegmentedControl* _filterSegment;
 	UILabel* _emptyLabel;
@@ -2594,13 +2597,13 @@ static NSString* LocalizedSheetString(
 	NSString* pkgTitle = LocalizedSheetString(nullptr, "Import Package (.package)", "Nhập gói (.package)", "导入机型包 (.package)", "パッケージを読み込む", "패키지 가져오기", "Импорт пакета", "Importer un paquet", "Paket importieren", "Importar paquete");
 	NSString* dirTitle = LocalizedSheetString(nullptr, "Import Model Folder", "Nhập thư mục máy tính", "导入机型文件夹", "モデルフォルダを読み込む", "모델 폴더 가져오기", "Импорт папки модели", "Importer un dossier", "Modellordner importieren", "Importar carpeta de modelo");
 	UIAction* pkgAction = [UIAction actionWithTitle:pkgTitle image:[UIImage systemImageNamed:@"doc.badge.plus"] identifier:nil handler:^(UIAction* a) {
-		if (casioemu::ios::g_browserCallbacks.importModel) {
-			casioemu::ios::g_browserCallbacks.importModel();
+		if (casioemu::mobile::g_browserCallbacks.importModel) {
+			casioemu::mobile::g_browserCallbacks.importModel();
 		}
 	}];
 	UIAction* dirAction = [UIAction actionWithTitle:dirTitle image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil handler:^(UIAction* a) {
-		if (casioemu::ios::g_browserCallbacks.importFolder) {
-			casioemu::ios::g_browserCallbacks.importFolder();
+		if (casioemu::mobile::g_browserCallbacks.importFolder) {
+			casioemu::mobile::g_browserCallbacks.importFolder();
 		}
 	}];
 	UIMenu* importMenu = [UIMenu menuWithTitle:@"" children:@[pkgAction, dirAction]];
@@ -2679,8 +2682,8 @@ static NSString* LocalizedSheetString(
 }
 
 - (void)onPullRefresh:(UIRefreshControl*)sender {
-	if (casioemu::ios::g_browserCallbacks.reloadModels) {
-		casioemu::ios::g_browserCallbacks.reloadModels();
+	if (casioemu::mobile::g_browserCallbacks.reloadModels) {
+		casioemu::mobile::g_browserCallbacks.reloadModels();
 	}
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 		[sender endRefreshing];
@@ -2700,13 +2703,13 @@ static NSString* LocalizedSheetString(
 			nav.sheetPresentationController.prefersGrabberVisible = YES;
 		}
 	}
-	casioemu::ios::g_onlineNavController = nav;
+	casioemu::mobile::g_onlineNavController = nav;
 	[self presentViewController:nav animated:YES completion:nil];
 }
 
 - (void)onTapImport {
-	if (casioemu::ios::g_browserCallbacks.importModel) {
-		casioemu::ios::g_browserCallbacks.importModel();
+	if (casioemu::mobile::g_browserCallbacks.importModel) {
+		casioemu::mobile::g_browserCallbacks.importModel();
 	}
 }
 
@@ -2736,8 +2739,8 @@ static NSString* LocalizedSheetString(
 }
 
 - (void)reloadModelList {
-	if (casioemu::ios::g_browserCallbacks.getModels) {
-		_allModels = casioemu::ios::g_browserCallbacks.getModels();
+	if (casioemu::mobile::g_browserCallbacks.getModels) {
+		_allModels = casioemu::mobile::g_browserCallbacks.getModels();
 	} else {
 		_allModels.clear();
 	}
@@ -2794,7 +2797,7 @@ static NSString* LocalizedSheetString(
 	return static_cast<NSInteger>(_filteredModels.size());
 }
 
-- (const casioemu::ios::NativeModelEntry&)entryForIndexPath:(NSIndexPath*)indexPath {
+- (const casioemu::mobile::NativeModelEntry&)entryForIndexPath:(NSIndexPath*)indexPath {
 	if ([self hasRecentSection] && indexPath.section == 0) {
 		return _recentModels[indexPath.row];
 	}
@@ -2830,8 +2833,8 @@ static NSString* LocalizedSheetString(
 - (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)indexPath {
 	[tableView deselectRowAtIndexPath:indexPath animated:YES];
 	std::string path = [self entryForIndexPath:indexPath].path;
-	if (casioemu::ios::g_browserCallbacks.launchModel) {
-		casioemu::ios::g_browserCallbacks.launchModel(path);
+	if (casioemu::mobile::g_browserCallbacks.launchModel) {
+		casioemu::mobile::g_browserCallbacks.launchModel(path);
 	}
 }
 
@@ -2849,8 +2852,8 @@ static NSString* LocalizedSheetString(
 		    NSString* delTitle = LocalizedSheetString(nullptr, "Delete", "Xóa", "删除", "削除", "삭제", "Удалить", "Supprimer", "Löschen", "Eliminar");
 
 		    UIAction* launchAct = [UIAction actionWithTitle:launchTitle image:[UIImage systemImageNamed:@"play.fill"] identifier:nil handler:^(UIAction* a) {
-			    if (casioemu::ios::g_browserCallbacks.launchModel) {
-				    casioemu::ios::g_browserCallbacks.launchModel(m.path);
+			    if (casioemu::mobile::g_browserCallbacks.launchModel) {
+				    casioemu::mobile::g_browserCallbacks.launchModel(m.path);
 			    }
 		    }];
 
@@ -2894,8 +2897,8 @@ static NSString* LocalizedSheetString(
 			    NSString* cancelTitle = LocalizedSheetString(nullptr, "Cancel", "Hủy", "取消", "キャンセル", "취소", "Отмена", "Annuler", "Abbrechen", "Cancelar");
 			    [alert addAction:[UIAlertAction actionWithTitle:cancelTitle style:UIAlertActionStyleCancel handler:nil]];
 			    [alert addAction:[UIAlertAction actionWithTitle:delTitle style:UIAlertActionStyleDestructive handler:^(UIAlertAction* _Nonnull act) {
-				    if (casioemu::ios::g_browserCallbacks.deleteModel) {
-					    casioemu::ios::g_browserCallbacks.deleteModel(m.path);
+				    if (casioemu::mobile::g_browserCallbacks.deleteModel) {
+					    casioemu::mobile::g_browserCallbacks.deleteModel(m.path);
 				    }
 				    CasioModelBrowserViewController* s2 = weakSelf;
 				    if (s2) [s2 reloadModelList];
@@ -2913,8 +2916,8 @@ static NSString* LocalizedSheetString(
 	if (![indexPath isKindOfClass:[NSIndexPath class]]) return;
 	const auto m = [self entryForIndexPath:indexPath];
 	[animator addCompletion:^{
-		if (casioemu::ios::g_browserCallbacks.launchModel) {
-			casioemu::ios::g_browserCallbacks.launchModel(m.path);
+		if (casioemu::mobile::g_browserCallbacks.launchModel) {
+			casioemu::mobile::g_browserCallbacks.launchModel(m.path);
 		}
 	}];
 }
@@ -2932,8 +2935,8 @@ static NSString* LocalizedSheetString(
 			completionHandler(NO);
 		}]];
 		[alert addAction:[UIAlertAction actionWithTitle:delTitle style:UIAlertActionStyleDestructive handler:^(UIAlertAction* _Nonnull a) {
-			if (casioemu::ios::g_browserCallbacks.deleteModel) {
-				casioemu::ios::g_browserCallbacks.deleteModel(m.path);
+			if (casioemu::mobile::g_browserCallbacks.deleteModel) {
+				casioemu::mobile::g_browserCallbacks.deleteModel(m.path);
 			}
 			CasioModelBrowserViewController* strongSelf = weakSelf;
 			if (strongSelf) {
@@ -2986,7 +2989,7 @@ static NSString* LocalizedSheetString(
 	UIView* host = self.superview;
 	if (!host) return;
 	if (pan.state == UIGestureRecognizerStateBegan) {
-		casioemu::ios::g_ipadDividerDragging.store(true, std::memory_order_relaxed);
+		casioemu::mobile::g_ipadDividerDragging.store(true, std::memory_order_relaxed);
 		self.handlePill.backgroundColor = [UIColor systemBlueColor];
 	} else if (pan.state == UIGestureRecognizerStateChanged) {
 		CGPoint loc = [pan locationInView:host];
@@ -2994,11 +2997,11 @@ static NSString* LocalizedSheetString(
 		CGFloat safeW = MAX(240.0, host.bounds.size.width - safe.left - safe.right);
 		float ratio = static_cast<float>((loc.x - safe.left) / safeW);
 		ratio = std::clamp(ratio, 0.25f, 0.60f);
-		casioemu::ios::SetIpadSplitRatio(ratio);
+		casioemu::mobile::SetIpadSplitRatio(ratio);
 		CGFloat x = safe.left + safeW * ratio;
 		self.center = CGPointMake(x, self.center.y);
 	} else {
-		casioemu::ios::g_ipadDividerDragging.store(false, std::memory_order_relaxed);
+		casioemu::mobile::g_ipadDividerDragging.store(false, std::memory_order_relaxed);
 		self.handlePill.backgroundColor = [[UIColor labelColor] colorWithAlphaComponent:0.32];
 	}
 }
@@ -3121,8 +3124,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 @end
 
 @implementation CasioIpadModelGridViewController {
-	std::vector<casioemu::ios::NativeModelEntry> _allModels;
-	std::vector<casioemu::ios::NativeModelEntry> _filteredModels;
+	std::vector<casioemu::mobile::NativeModelEntry> _allModels;
+	std::vector<casioemu::mobile::NativeModelEntry> _filteredModels;
 	UISearchController* _searchController;
 	UILabel* _emptyLabel;
 	NSCache<NSString*, UIImage*>* _thumbCache;
@@ -3172,10 +3175,10 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	NSString* pkgTitle = LocalizedSheetString(nullptr, "Import Package (.package)", "Nhập gói (.package)", "导入机型包 (.package)", "パッケージを読み込む", "패키지 가져오기", "Импорт пакета", "Importer un paquet", "Paket importieren", "Importar paquete");
 	NSString* dirTitle = LocalizedSheetString(nullptr, "Import Model Folder", "Nhập thư mục máy tính", "导入机型文件夹", "モデルフォルダを読み込む", "모델 폴더 가져오기", "Импорт папки модели", "Importer un dossier", "Modellordner importieren", "Importar carpeta de modelo");
 	UIAction* pkgAction = [UIAction actionWithTitle:pkgTitle image:[UIImage systemImageNamed:@"doc.badge.plus"] identifier:nil handler:^(UIAction* a) {
-		if (casioemu::ios::g_browserCallbacks.importModel) casioemu::ios::g_browserCallbacks.importModel();
+		if (casioemu::mobile::g_browserCallbacks.importModel) casioemu::mobile::g_browserCallbacks.importModel();
 	}];
 	UIAction* dirAction = [UIAction actionWithTitle:dirTitle image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil handler:^(UIAction* a) {
-		if (casioemu::ios::g_browserCallbacks.importFolder) casioemu::ios::g_browserCallbacks.importFolder();
+		if (casioemu::mobile::g_browserCallbacks.importFolder) casioemu::mobile::g_browserCallbacks.importFolder();
 	}];
 	UIMenu* importMenu = [UIMenu menuWithTitle:@"" children:@[pkgAction, dirAction]];
 	UIBarButtonItem* addBtn = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd menu:importMenu];
@@ -3245,7 +3248,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (void)onPullRefresh:(UIRefreshControl*)sender {
-	if (casioemu::ios::g_browserCallbacks.reloadModels) casioemu::ios::g_browserCallbacks.reloadModels();
+	if (casioemu::mobile::g_browserCallbacks.reloadModels) casioemu::mobile::g_browserCallbacks.reloadModels();
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 		[sender endRefreshing];
 	});
@@ -3255,7 +3258,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	CasioOnlineModelsViewController* ovc = [[CasioOnlineModelsViewController alloc] init];
 	UINavigationController* nav = [[UINavigationController alloc] initWithRootViewController:ovc];
 	nav.modalPresentationStyle = UIModalPresentationFormSheet;
-	casioemu::ios::g_onlineNavController = nav;
+	casioemu::mobile::g_onlineNavController = nav;
 	[self presentViewController:nav animated:YES completion:nil];
 }
 
@@ -3282,7 +3285,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	[self applyFilter];
 }
 
-- (BOOL)model:(const casioemu::ios::NativeModelEntry&)m matchesFilter:(CasioIpadSidebarFilter)f {
+- (BOOL)model:(const casioemu::mobile::NativeModelEntry&)m matchesFilter:(CasioIpadSidebarFilter)f {
 	switch (f) {
 		case CasioIpadSidebarFilterAll: return YES;
 		case CasioIpadSidebarFilterRecent: return m.isRecent;
@@ -3313,8 +3316,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (void)reloadModelList {
-	if (casioemu::ios::g_browserCallbacks.getModels) {
-		_allModels = casioemu::ios::g_browserCallbacks.getModels();
+	if (casioemu::mobile::g_browserCallbacks.getModels) {
+		_allModels = casioemu::mobile::g_browserCallbacks.getModels();
 	} else {
 		_allModels.clear();
 	}
@@ -3403,8 +3406,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 - (void)collectionView:(UICollectionView*)collectionView didSelectItemAtIndexPath:(NSIndexPath*)indexPath {
 	std::string path = _filteredModels[indexPath.item].path;
-	if (casioemu::ios::g_browserCallbacks.launchModel) {
-		casioemu::ios::g_browserCallbacks.launchModel(path);
+	if (casioemu::mobile::g_browserCallbacks.launchModel) {
+		casioemu::mobile::g_browserCallbacks.launchModel(path);
 	}
 }
 
@@ -3422,7 +3425,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		    NSString* delTitle = LocalizedSheetString(nullptr, "Delete", "Xóa", "删除", "削除", "삭제", "Удалить", "Supprimer", "Löschen", "Eliminar");
 
 		    UIAction* launchAct = [UIAction actionWithTitle:launchTitle image:[UIImage systemImageNamed:@"play.fill"] identifier:nil handler:^(UIAction* a) {
-			    if (casioemu::ios::g_browserCallbacks.launchModel) casioemu::ios::g_browserCallbacks.launchModel(m.path);
+			    if (casioemu::mobile::g_browserCallbacks.launchModel) casioemu::mobile::g_browserCallbacks.launchModel(m.path);
 		    }];
 		    UIAction* editAct = [UIAction actionWithTitle:editTitle image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(UIAction* a) {
 			    CasioIpadModelGridViewController* strongSelf = weakSelf;
@@ -3452,7 +3455,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 			    NSString* cancelTitle = LocalizedSheetString(nullptr, "Cancel", "Hủy", "取消", "キャンセル", "취소", "Отмена", "Annuler", "Abbrechen", "Cancelar");
 			    [alert addAction:[UIAlertAction actionWithTitle:cancelTitle style:UIAlertActionStyleCancel handler:nil]];
 			    [alert addAction:[UIAlertAction actionWithTitle:delTitle style:UIAlertActionStyleDestructive handler:^(UIAlertAction* _Nonnull act) {
-				    if (casioemu::ios::g_browserCallbacks.deleteModel) casioemu::ios::g_browserCallbacks.deleteModel(m.path);
+				    if (casioemu::mobile::g_browserCallbacks.deleteModel) casioemu::mobile::g_browserCallbacks.deleteModel(m.path);
 				    CasioIpadModelGridViewController* s2 = weakSelf;
 				    if (s2) [s2 reloadModelList];
 			    }]];
@@ -3477,15 +3480,15 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		if ([provider hasItemConformingToTypeIdentifier:UTTypeFolder.identifier]) {
 			[provider loadFileRepresentationForTypeIdentifier:UTTypeFolder.identifier completionHandler:^(NSURL* _Nullable url, NSError* _Nullable error) {
 				if (!url) return;
-				NSString* docs = [NSString stringWithUTF8String:casioemu::ios::GetDocumentsPath().c_str()];
+				NSString* docs = [NSString stringWithUTF8String:casioemu::mobile::GetDocumentsPath().c_str()];
 				NSString* importsDir = [docs stringByAppendingPathComponent:@"imports"];
 				[[NSFileManager defaultManager] createDirectoryAtPath:importsDir withIntermediateDirectories:YES attributes:nil error:nil];
 				NSString* destPath = [importsDir stringByAppendingPathComponent:url.lastPathComponent ?: @"dropped_model"];
 				[[NSFileManager defaultManager] removeItemAtPath:destPath error:nil];
 				if ([[NSFileManager defaultManager] copyItemAtPath:url.path toPath:destPath error:nil]) {
 					dispatch_async(dispatch_get_main_queue(), ^{
-						if (casioemu::ios::g_browserCallbacks.importFolderAtPath) {
-							casioemu::ios::g_browserCallbacks.importFolderAtPath(std::string([destPath UTF8String]));
+						if (casioemu::mobile::g_browserCallbacks.importFolderAtPath) {
+							casioemu::mobile::g_browserCallbacks.importFolderAtPath(std::string([destPath UTF8String]));
 						}
 					});
 				}
@@ -3493,15 +3496,15 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 		} else if ([provider hasItemConformingToTypeIdentifier:UTTypeItem.identifier]) {
 			[provider loadFileRepresentationForTypeIdentifier:UTTypeItem.identifier completionHandler:^(NSURL* _Nullable url, NSError* _Nullable error) {
 				if (!url) return;
-				NSString* docs = [NSString stringWithUTF8String:casioemu::ios::GetDocumentsPath().c_str()];
+				NSString* docs = [NSString stringWithUTF8String:casioemu::mobile::GetDocumentsPath().c_str()];
 				NSString* importsDir = [docs stringByAppendingPathComponent:@"imports"];
 				[[NSFileManager defaultManager] createDirectoryAtPath:importsDir withIntermediateDirectories:YES attributes:nil error:nil];
 				NSString* destPath = [importsDir stringByAppendingPathComponent:url.lastPathComponent ?: @"dropped_package.package"];
 				[[NSFileManager defaultManager] removeItemAtPath:destPath error:nil];
 				if ([[NSFileManager defaultManager] copyItemAtPath:url.path toPath:destPath error:nil]) {
 					dispatch_async(dispatch_get_main_queue(), ^{
-						if (casioemu::ios::g_browserCallbacks.importPackageAtPath) {
-							casioemu::ios::g_browserCallbacks.importPackageAtPath(std::string([destPath UTF8String]));
+						if (casioemu::mobile::g_browserCallbacks.importPackageAtPath) {
+							casioemu::mobile::g_browserCallbacks.importPackageAtPath(std::string([destPath UTF8String]));
 						}
 					});
 				}
@@ -3644,8 +3647,8 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 
 - (void)onCmdSearch { [self.gridVC focusSearch]; }
-- (void)onCmdImport { if (casioemu::ios::g_browserCallbacks.importModel) casioemu::ios::g_browserCallbacks.importModel(); }
-- (void)onCmdReload { if (casioemu::ios::g_browserCallbacks.reloadModels) casioemu::ios::g_browserCallbacks.reloadModels(); }
+- (void)onCmdImport { if (casioemu::mobile::g_browserCallbacks.importModel) casioemu::mobile::g_browserCallbacks.importModel(); }
+- (void)onCmdReload { if (casioemu::mobile::g_browserCallbacks.reloadModels) casioemu::mobile::g_browserCallbacks.reloadModels(); }
 - (void)onCmdOnline { [self.gridVC onTapOnline]; }
 - (void)onCmdSettings { [self.gridVC onTapSettings:nil]; }
 @end
@@ -3693,7 +3696,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 
 @implementation CasioToolPillTarget
 - (void)onTapPill:(id)sender {
-	UIWindow* keyWindow = casioemu::ios::FindKeyUIWindow();
+	UIWindow* keyWindow = casioemu::mobile::FindKeyUIWindow();
 	if (!keyWindow || !keyWindow.rootViewController)
 		return;
 	UIViewController* rootVC = keyWindow.rootViewController;
@@ -3702,7 +3705,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 	}
 	CasioToolSheetViewController* sheetVC = [[CasioToolSheetViewController alloc] init];
 	UINavigationController* nav = [[UINavigationController alloc] initWithRootViewController:sheetVC];
-	if (casioemu::ios::IsIpad() && [sender isKindOfClass:[UIView class]]) {
+	if (casioemu::mobile::IsIpad() && [sender isKindOfClass:[UIView class]]) {
 		nav.modalPresentationStyle = UIModalPresentationPopover;
 		nav.preferredContentSize = CGSizeMake(360.0, 520.0);
 		UIView* anchor = (UIView*)sender;
@@ -3724,32 +3727,32 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 }
 - (void)onTapMenu:(id)sender {
 	DismissIosKeyboard();
-	if (casioemu::ios::g_toolCallbacks.returnToMenu) {
-		casioemu::ios::g_toolCallbacks.returnToMenu();
+	if (casioemu::mobile::g_toolCallbacks.returnToMenu) {
+		casioemu::mobile::g_toolCallbacks.returnToMenu();
 	}
 }
 - (void)onTapIpadDock:(id)sender {
-	casioemu::ios::SetIpadCalcDockMode((casioemu::ios::GetIpadCalcDockMode() + 1) % 3);
-	casioemu::ios::RefreshIpadQuickPill();
+	casioemu::mobile::SetIpadCalcDockMode((casioemu::mobile::GetIpadCalcDockMode() + 1) % 3);
+	casioemu::mobile::RefreshIpadQuickPill();
 }
 - (void)onTapIpadPause:(id)sender {
-	if (casioemu::ios::g_toolCallbacks.togglePause) casioemu::ios::g_toolCallbacks.togglePause();
-	casioemu::ios::RefreshIpadQuickPill();
+	if (casioemu::mobile::g_toolCallbacks.togglePause) casioemu::mobile::g_toolCallbacks.togglePause();
+	casioemu::mobile::RefreshIpadQuickPill();
 }
 - (void)onTapIpadSpeed:(id)sender {
-	if (casioemu::ios::g_toolCallbacks.cycleSpeedMode) casioemu::ios::g_toolCallbacks.cycleSpeedMode();
-	casioemu::ios::RefreshIpadQuickPill();
+	if (casioemu::mobile::g_toolCallbacks.cycleSpeedMode) casioemu::mobile::g_toolCallbacks.cycleSpeedMode();
+	casioemu::mobile::RefreshIpadQuickPill();
 }
 - (void)onTapIpadReset:(id)sender {
-	if (casioemu::ios::g_toolCallbacks.resetEmulator) casioemu::ios::g_toolCallbacks.resetEmulator();
+	if (casioemu::mobile::g_toolCallbacks.resetEmulator) casioemu::mobile::g_toolCallbacks.resetEmulator();
 }
 - (void)onTapIpadShot:(id)sender {
-	if (casioemu::ios::g_toolCallbacks.takeScreenshot) casioemu::ios::g_toolCallbacks.takeScreenshot();
+	if (casioemu::mobile::g_toolCallbacks.takeScreenshot) casioemu::mobile::g_toolCallbacks.takeScreenshot();
 }
 @end
 
 
-namespace casioemu::ios {
+namespace casioemu::mobile {
 
 static CasioToolPillTarget* g_toolPillTarget = nil;
 
@@ -4227,7 +4230,7 @@ void HideNativeModelBrowser(bool withSlideTransition) {
 	}
 }
 
-} // namespace casioemu::ios
+} // namespace casioemu::mobile
 
 // ---------------------------------------------------------------------------
 // Keyboard accessory toolbar
@@ -4352,7 +4355,7 @@ static UIColor* CasioKeycapColor(BOOL pressed) {
 }
 
 - (void)moveToKeyboardFrame:(NSNotification*)note hiding:(BOOL)hiding {
-	UIWindow* window = casioemu::ios::FindKeyUIWindow();
+	UIWindow* window = casioemu::mobile::FindKeyUIWindow();
 	if (!window) {
 		self.hidden = YES;
 		return;
@@ -4412,7 +4415,7 @@ static void DismissIosKeyboard() {
 		if (SDL_IsTextInputActive()) {
 			SDL_StopTextInput();
 		}
-		UIWindow* window = casioemu::ios::FindKeyUIWindow();
+		UIWindow* window = casioemu::mobile::FindKeyUIWindow();
 		if (window) {
 			[window endEditing:YES];
 		}
@@ -4427,7 +4430,7 @@ static void DismissIosKeyboard() {
 	}
 }
 
-namespace casioemu::ios {
+namespace casioemu::mobile {
 
 void InstallKeyboardAccessoryToolbar() {
 	static std::once_flag once;
@@ -4462,7 +4465,7 @@ int ConsumeKeyboardToolbarAction() {
 	return g_keyboardToolbarAction.exchange(0, std::memory_order_acq_rel);
 }
 
-} // namespace casioemu::ios
+} // namespace casioemu::mobile
 
 #endif // TARGET_OS_IPHONE
 #endif // __APPLE__

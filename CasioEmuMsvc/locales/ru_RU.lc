@@ -435,3 +435,8 @@ StartupUI.UpdateLater=Позже
 StartupUI.UpdateDismissToday=Больше не напоминать сегодня
 
 placeholder2=a)"
+
+Mobile.HapticFeedback=Тактильный отклик
+Mobile.UseClassicUi=Классический ImGui UI
+Mobile.LimitEmuSpeed=Ограничить скорость эмулятора
+Mobile.DisableAudioStream=Отключить аудиопоток

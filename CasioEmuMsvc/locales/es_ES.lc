@@ -435,3 +435,8 @@ StartupUI.UpdateLater=Más tarde
 StartupUI.UpdateDismissToday=No volver a recordar hoy
 
 placeholder2=a)"
+
+Mobile.HapticFeedback=Respuesta háptica
+Mobile.UseClassicUi=Usar interfaz ImGui clásica
+Mobile.LimitEmuSpeed=Limitar velocidad del emulador
+Mobile.DisableAudioStream=Desactivar flujo de audio

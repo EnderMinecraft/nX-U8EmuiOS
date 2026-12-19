@@ -437,3 +437,8 @@ StartupUI.UpdateLater=Để sau
 StartupUI.UpdateDismissToday=Không nhắc lại hôm nay
 
 placeholder2=a)"
+
+Mobile.HapticFeedback=Phản hồi xúc giác
+Mobile.UseClassicUi=Dùng giao diện ImGui cũ
+Mobile.LimitEmuSpeed=Giới hạn tốc độ giả lập
+Mobile.DisableAudioStream=Tắt luồng âm thanh

@@ -435,3 +435,8 @@ StartupUI.UpdateLater=Later
 StartupUI.UpdateDismissToday=Don't remind me again today
 
 placeholder2=a)"
+
+Mobile.HapticFeedback=Haptic Feedback
+Mobile.UseClassicUi=Use Classic ImGui UI
+Mobile.LimitEmuSpeed=Limit Emulator Speed
+Mobile.DisableAudioStream=Disable Audio Stream

@@ -435,3 +435,8 @@ StartupUI.UpdateLater=나중에
 StartupUI.UpdateDismissToday=오늘 다시 알리지 않기
 
 placeholder2=a)"
+
+Mobile.HapticFeedback=햅틱 피드백
+Mobile.UseClassicUi=클래식 ImGui UI 사용
+Mobile.LimitEmuSpeed=에뮬레이터 속도 제한
+Mobile.DisableAudioStream=오디오 스트림 비활성화
