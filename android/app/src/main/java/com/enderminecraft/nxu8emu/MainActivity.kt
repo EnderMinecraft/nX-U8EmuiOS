@@ -110,6 +110,8 @@ class MainActivity : SDLActivity(), LifecycleOwner, SavedStateRegistryOwner, Vie
                             ModelBrowserScreen(
                                 models = uiState.models,
                                 onLaunchModel = { NativeBridge.nativeLaunchModel(it) },
+                                onDeleteModel = { NativeBridge.nativeDeleteModel(it) },
+                                onReloadModels = { NativeBridge.nativeReloadModels() },
                                 onImportModel = { launchImportPicker() },
                                 onOpenSettings = { showSettings = true }
                             )

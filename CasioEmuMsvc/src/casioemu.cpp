@@ -463,7 +463,7 @@ int main(int argc, char* argv[]) {
 		SDL_Event event{};
 		busy.store(false, std::memory_order_relaxed);
 		DiscordRPC::Update();
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 		if (!SDL_WaitEventTimeout(&event, 50))
 			continue;
 		if (event.type != frame_event) {
@@ -617,7 +617,7 @@ int main(int argc, char* argv[]) {
 				touchTranslator.HandleEvent(event, wid, hei);
 			}
 			break;
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 		case SDL_MOUSEBUTTONDOWN:
 		case SDL_MOUSEBUTTONUP:
 			if (event.button.which == SDL_TOUCH_MOUSEID)
@@ -686,7 +686,7 @@ int main(int argc, char* argv[]) {
 		case SDL_KEYUP:
 		case SDL_TEXTINPUT:
 		case SDL_MOUSEWHEEL:
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 		ipad_mouse_fallthrough:
 #endif
 #ifdef SINGLE_WINDOW

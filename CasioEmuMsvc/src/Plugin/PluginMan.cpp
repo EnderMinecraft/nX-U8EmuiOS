@@ -53,12 +53,22 @@ void LoadPlugins() {
     }
 
     jclass gameClass = env->FindClass("com/tele/u8emulator/Game");
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        if (gameClass) { env->DeleteLocalRef(gameClass); gameClass = nullptr; }
+    }
     if (gameClass) {
         g_PluginLoadLog += "[INFO] Calling Java checkAndExtractPluginAssets()\n";
         jmethodID checkPluginMethod = env->GetStaticMethodID(gameClass, "checkAndExtractPluginAssets", "()V");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            checkPluginMethod = nullptr;
+        }
         if (checkPluginMethod) {
             env->CallStaticVoidMethod(gameClass, checkPluginMethod);
+            if (env->ExceptionCheck()) env->ExceptionClear();
         }
+        env->DeleteLocalRef(gameClass);
     }
 
     const char* pluginsDir = getenv("CASIOEMU_PLUGINS_DIR");

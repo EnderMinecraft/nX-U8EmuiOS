@@ -17,7 +17,7 @@
 #include "ModelInfo.h"
 #include "Random.hpp"
 #include "RendererBackend.h"
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 #include "IosPlatform.h"
 static casioemu::ios::NativeToolMenuCallbacks g_iosToolCallbacks;
 static bool g_hasIosToolCallbacks = false;
@@ -244,7 +244,7 @@ static void RenderDebuggerGuiWindows() {
 	// #endif
 
 #ifdef SINGLE_WINDOW
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	const bool classicUi = ThemeManager::Instance().Settings().useClassicUi;
 	static bool s_initUiMode = false;
 	static bool s_lastClassicUi = false;
@@ -272,7 +272,7 @@ static void RenderDebuggerGuiWindows() {
 	float safeLeft = tm.padding * 1.5f;
 	float safeTop = tm.padding * 1.5f;
 	float safeRight = tm.padding * 1.5f;
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	float iosTop = 0.0f, iosBottom = 0.0f, iosLeft = 0.0f, iosRight = 0.0f;
 	casioemu::ios::GetSafeAreaInsets(iosTop, iosBottom, iosLeft, iosRight);
 	safeTop = std::max(safeTop, iosTop + tm.padding * 0.5f);
@@ -345,7 +345,7 @@ static void RenderDebuggerGuiWindows() {
 		if (g_overlay_combo_open) {
 			float dropdownY = comboScreenPos.y + comboSize.y;
 			float maxPopupHeight = ImGui::GetIO().DisplaySize.y - dropdownY - tm.padding * 2.0f;
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 			maxPopupHeight -= iosBottom;
 #endif
 			ImGui::SetNextWindowPos(ImVec2(comboScreenPos.x, dropdownY));
@@ -623,7 +623,7 @@ CodeViewer* test_gui(bool* guiCreated, SDL_Window* wnd, SDL_Renderer* rnd) {
 	if (guiCreated)
 		*guiCreated = true;
 	CodeViewer* cv = CreateDebuggerGuiWindows();
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	{
 		casioemu::ios::NativeToolMenuCallbacks cb;
 		for (auto* w : windows) {
@@ -807,7 +807,7 @@ namespace UIHelpers {
 
 
 void gui_cleanup_session() {
-#ifdef CASIOEMU_IOS
+#ifdef CASIOEMU_MOBILE
 	g_hasIosToolCallbacks = false;
 	g_iosToolCallbacks = {};
 	casioemu::ios::HideNativeToolPill(!ThemeManager::Instance().Settings().useClassicUi);
