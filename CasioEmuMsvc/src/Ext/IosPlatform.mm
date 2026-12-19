@@ -361,6 +361,79 @@ std::string ConsumePendingOpenInFile() {
 	return out;
 }
 
+static void RebuildHomeScreenShortcuts() {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSUserDefaults* defs = [NSUserDefaults standardUserDefaults];
+		NSString* lastPath = [defs stringForKey:@"CasioLastModelPath"];
+		NSString* lastName = [defs stringForKey:@"CasioLastModelName"];
+		NSMutableArray<UIApplicationShortcutItem*>* items = [NSMutableArray arrayWithCapacity:4];
+
+		const std::string lang = g_local.GetCurrentLanguage();
+		NSString* resumePrefix = @"Resume";
+		NSString* pinnedSubtitle = @"Pinned";
+		if (lang.rfind("vi", 0) == 0) { resumePrefix = @"Tiếp tục"; pinnedSubtitle = @"Đã ghim"; }
+		else if (lang.rfind("zh", 0) == 0) { resumePrefix = @"继续"; pinnedSubtitle = @"已置顶"; }
+		else if (lang.rfind("ja", 0) == 0) { resumePrefix = @"再開"; pinnedSubtitle = @"ピン留め"; }
+		else if (lang.rfind("ko", 0) == 0) { resumePrefix = @"계속"; pinnedSubtitle = @"고정됨"; }
+		else if (lang.rfind("ru", 0) == 0) { resumePrefix = @"Продолжить"; pinnedSubtitle = @"Закреплено"; }
+		else if (lang.rfind("fr", 0) == 0) { resumePrefix = @"Reprendre"; pinnedSubtitle = @"Épinglé"; }
+		else if (lang.rfind("de", 0) == 0) { resumePrefix = @"Fortsetzen"; pinnedSubtitle = @"Angeheftet"; }
+		else if (lang.rfind("es", 0) == 0) { resumePrefix = @"Reanudar"; pinnedSubtitle = @"Fijado"; }
+
+		if ([lastPath isKindOfClass:[NSString class]] && lastPath.length > 0) {
+			NSString* displayName = (lastName.length > 0) ? lastName : ([lastPath lastPathComponent] ?: @"Calculator");
+			UIApplicationShortcutIcon* playIcon = [UIApplicationShortcutIcon iconWithType:UIApplicationShortcutIconTypePlay];
+			[items addObject:[[UIApplicationShortcutItem alloc]
+			    initWithType:@"com.nxu8emuios.resume_last"
+			  localizedTitle:[NSString stringWithFormat:@"%@ %@", resumePrefix, displayName]
+			localizedSubtitle:nil
+			            icon:playIcon
+			        userInfo:@{@"modelPath": lastPath}]];
+		}
+
+		NSArray<NSDictionary*>* pinned = [defs arrayForKey:@"CasioPinnedShortcuts"];
+		if ([pinned isKindOfClass:[NSArray class]]) {
+			UIApplicationShortcutIcon* pinIcon = [UIApplicationShortcutIcon iconWithType:UIApplicationShortcutIconTypeBookmark];
+			for (NSDictionary* entry in pinned) {
+				if (items.count >= 4) break;
+				if (![entry isKindOfClass:[NSDictionary class]]) continue;
+				NSString* p = entry[@"path"];
+				NSString* n = entry[@"name"];
+				if (![p isKindOfClass:[NSString class]] || p.length == 0) continue;
+				if (lastPath.length > 0 && [p isEqualToString:lastPath]) continue;
+				NSString* displayName = ([n isKindOfClass:[NSString class]] && n.length > 0) ? n : ([p lastPathComponent] ?: @"Calculator");
+				[items addObject:[[UIApplicationShortcutItem alloc]
+				    initWithType:@"com.nxu8emuios.pinned_model"
+				  localizedTitle:displayName
+				localizedSubtitle:pinnedSubtitle
+				            icon:pinIcon
+				        userInfo:@{@"modelPath": p}]];
+			}
+		}
+
+		[UIApplication sharedApplication].shortcutItems = items;
+	});
+}
+
+static void SyncPinnedShortcutsFromModels() {
+	@autoreleasepool {
+		if (!casioemu::ios::g_browserCallbacks.getModels) return;
+		auto models = casioemu::ios::g_browserCallbacks.getModels();
+		NSMutableArray<NSDictionary*>* pinned = [NSMutableArray array];
+		for (const auto& m : models) {
+			if (!m.isPinned || m.path.empty()) continue;
+			NSString* nsPath = [NSString stringWithUTF8String:m.path.c_str()];
+			if (!nsPath) continue;
+			NSString* nsName = (!m.name.empty() ? [NSString stringWithUTF8String:m.name.c_str()] : nil) ?: [nsPath lastPathComponent] ?: @"Calculator";
+			[pinned addObject:@{@"path": nsPath, @"name": nsName}];
+		}
+		NSUserDefaults* defs = [NSUserDefaults standardUserDefaults];
+		[defs setObject:pinned forKey:@"CasioPinnedShortcuts"];
+		[defs synchronize];
+		RebuildHomeScreenShortcuts();
+	}
+}
+
 void RegisterLastModelShortcut(const std::string& path, const std::string& name) {
 	@autoreleasepool {
 		if (path.empty()) return;
@@ -371,27 +444,7 @@ void RegisterLastModelShortcut(const std::string& path, const std::string& name)
 		[defs setObject:nsPath forKey:@"CasioLastModelPath"];
 		[defs setObject:nsName forKey:@"CasioLastModelName"];
 		[defs synchronize];
-		dispatch_async(dispatch_get_main_queue(), ^{
-			NSString* prefix = @"Resume";
-			const std::string lang = g_local.GetCurrentLanguage();
-			if (lang.rfind("vi", 0) == 0) prefix = @"Tiếp tục";
-			else if (lang.rfind("zh", 0) == 0) prefix = @"继续";
-			else if (lang.rfind("ja", 0) == 0) prefix = @"再開";
-			else if (lang.rfind("ko", 0) == 0) prefix = @"계속";
-			else if (lang.rfind("ru", 0) == 0) prefix = @"Продолжить";
-			else if (lang.rfind("fr", 0) == 0) prefix = @"Reprendre";
-			else if (lang.rfind("de", 0) == 0) prefix = @"Fortsetzen";
-			else if (lang.rfind("es", 0) == 0) prefix = @"Reanudar";
-			NSString* title = [NSString stringWithFormat:@"%@ %@", prefix, nsName];
-			UIApplicationShortcutIcon* icon = [UIApplicationShortcutIcon iconWithType:UIApplicationShortcutIconTypePlay];
-			UIApplicationShortcutItem* item = [[UIApplicationShortcutItem alloc]
-			    initWithType:@"com.nxu8emuios.resume_last"
-			  localizedTitle:title
-			localizedSubtitle:nil
-			            icon:icon
-			        userInfo:@{@"modelPath": nsPath}];
-			[UIApplication sharedApplication].shortcutItems = @[item];
-		});
+		RebuildHomeScreenShortcuts();
 	}
 }
 
@@ -3007,6 +3060,7 @@ static NSString* LocalizedSheetString(
 - (void)setPinned:(BOOL)pinned forModelPath:(const std::string&)path {
 	if (casioemu::ios::g_browserCallbacks.setModelPinned) {
 		casioemu::ios::g_browserCallbacks.setModelPinned(path, pinned);
+		SyncPinnedShortcutsFromModels();
 	}
 	for (auto& entry : _allModels) {
 		if (entry.path == path) {
@@ -3687,6 +3741,7 @@ typedef NS_ENUM(NSInteger, CasioIpadSidebarFilter) {
 - (void)setPinned:(BOOL)pinned forModelPath:(const std::string&)path {
 	if (casioemu::ios::g_browserCallbacks.setModelPinned) {
 		casioemu::ios::g_browserCallbacks.setModelPinned(path, pinned);
+		SyncPinnedShortcutsFromModels();
 	}
 	for (auto& entry : _allModels) {
 		if (entry.path == path) {
@@ -4582,6 +4637,7 @@ void RefreshNativeOnlineModels() {
 }
 
 void RefreshNativeModelBrowser() {
+	SyncPinnedShortcutsFromModels();
 	@autoreleasepool {
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (g_ipadBrowserSplitController) {
