@@ -30,12 +30,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.enderminecraft.nxu8emu.ui.CasioEmuTheme
 import com.enderminecraft.nxu8emu.ui.FloatingToolPill
 import com.enderminecraft.nxu8emu.ui.KeyboardToolbar
@@ -44,14 +56,28 @@ import com.enderminecraft.nxu8emu.ui.SettingsSheet
 import org.libsdl.app.SDLActivity
 import java.io.File
 
-class MainActivity : SDLActivity() {
+class MainActivity : SDLActivity(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     companion object {
         private const val REQ_IMPORT_DOCUMENT = 1001
     }
 
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+    private val appViewModelStore = ViewModelStore()
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    override val viewModelStore: ViewModelStore get() = appViewModelStore
+
+    // SDL2 and SDL2_image are linked statically into libmain.so
+    override fun getLibraries(): Array<String> = arrayOf("main")
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        savedStateController.performAttach()
+        savedStateController.performRestore(savedInstanceState)
         syncAssetsIfNeeded()
         super.onCreate(savedInstanceState)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         NativeBridge.onVibrateRequested = { ms -> vibrate(ms) }
@@ -61,7 +87,15 @@ class MainActivity : SDLActivity() {
         pushSystemTheme()
 
         val root = mLayout ?: return
+        root.setViewTreeLifecycleOwner(this)
+        root.setViewTreeSavedStateRegistryOwner(this)
+        root.setViewTreeViewModelStoreOwner(this)
+
         val composeOverlay = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewTreeLifecycleOwner(this@MainActivity)
+            setViewTreeSavedStateRegistryOwner(this@MainActivity)
+            setViewTreeViewModelStoreOwner(this@MainActivity)
             setContent {
                 val uiState by NativeBridge.state.collectAsState()
                 var showSettings by remember { mutableStateOf(false) }
@@ -203,6 +237,37 @@ class MainActivity : SDLActivity() {
             NativeBridge.onSetKeyboardToolbarVisible(imeVisible && !NativeBridge.state.value.showBrowser)
             insets
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    override fun onPause() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        savedStateController.performSave(outState)
+    }
+
+    override fun onDestroy() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        appViewModelStore.clear()
+        super.onDestroy()
     }
 
     @Suppress("DEPRECATION")
