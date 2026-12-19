@@ -4,15 +4,25 @@ on:
   workflow_dispatch:
   push:
     paths-ignore:
-      - '.github/workflows'
+      - 'android/**'
       - 'online_server/**'
-  pull_request:
-    paths-ignore:
       - '**.md'
       - 'docs/**'
+      - '.github/workflows/build-android.yml'
+  pull_request:
+    paths-ignore:
+      - 'android/**'
+      - 'online_server/**'
+      - '**.md'
+      - 'docs/**'
+      - '.github/workflows/build-android.yml'
 
 env:
   BUILD_CONFIGURATION: Release
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_CLEANUP: '1'
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 1G
   CASIOEMU_ONLINE_BUILD_KEY_ID: ${{ secrets.CASIOEMU_ONLINE_BUILD_KEY_ID }}
   CASIOEMU_ONLINE_BUILD_KEY_B64: ${{ secrets.CASIOEMU_ONLINE_BUILD_KEY_B64 }}
   CASIOEMU_ONLINE_SERVER_KEY_ID: ${{ secrets.CASIOEMU_ONLINE_SERVER_KEY_ID }}
@@ -32,6 +42,14 @@ jobs:
       with:
         submodules: recursive
 
+    - name: Cache ccache
+      uses: actions/cache@v4
+      with:
+        path: .ccache
+        key: ios-ccache-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: |
+          ios-ccache-${{ runner.arch }}-
+
     - name: Cache iOS Build
       uses: actions/cache@v4
       with:
@@ -42,12 +60,17 @@ jobs:
 
     - name: Build iOS IPA
       run: |
-        if ! command -v ninja >/dev/null 2>&1; then
-          brew install ninja
+        MISSING=""
+        command -v ninja >/dev/null 2>&1 || MISSING="$MISSING ninja"
+        command -v ccache >/dev/null 2>&1 || MISSING="$MISSING ccache"
+        if [ -n "$MISSING" ]; then
+          brew install $MISSING
         fi
         rm -f build-ios/*.ipa
+        rm -rf build-ios/ipa-out
         chmod +x ios/build-ios.sh
         ./ios/build-ios.sh
+        rm -rf build-ios/ipa-out
 
     - name: Upload iOS IPA Artifact
       uses: actions/upload-artifact@v7
