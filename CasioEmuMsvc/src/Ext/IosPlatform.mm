@@ -4768,7 +4768,8 @@ void ShowNativeToolPill(const NativeToolMenuCallbacks& callbacks) {
 				g_ipadQuickPillContainer = nil;
 			}
 			if (IsIpad()) {
-				UIVisualEffectView* qPill = MakeGlassPillContainer(nullptr);
+				BOOL qGlass = NO;
+				UIVisualEffectView* qPill = MakeGlassPillContainer(&qGlass);
 				UIStackView* stack = [[UIStackView alloc] init];
 				stack.axis = UILayoutConstraintAxisHorizontal;
 				stack.spacing = 4.0;
