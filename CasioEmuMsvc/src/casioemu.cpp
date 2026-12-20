@@ -448,10 +448,14 @@ int main(int argc, char* argv[]) {
 	if (!no_dbg) {
 		test_gui(&guiCreated, emulator.window, emulator.renderer);
 		background = IMG_Load("background.jpg");
-		bg_txt = 0;
+		bg_txt = nullptr;
 		if (background) {
 			bg_txt = SDL_CreateTextureFromSurface(renderer, background);
-			ThemeManager::Instance().ExtractAndApplyAutoTint(bg_txt, renderer);
+			SDL_FreeSurface(background);
+			background = nullptr;
+			if (bg_txt) {
+				ThemeManager::Instance().ExtractAndApplyAutoTint(bg_txt, renderer);
+			}
 		}
 	}
 #endif
@@ -537,12 +541,22 @@ int main(int argc, char* argv[]) {
 			if (!no_dbg) {
 				ThemeManager::Instance().ProcessFontRebuild();
 				if (ThemeManager::Instance().IsBgReloadRequested()) {
-					SDL_DestroyTexture(bg_txt);
-					SDL_FreeSurface(background);
+					if (bg_txt) {
+						SDL_DestroyTexture(bg_txt);
+						bg_txt = nullptr;
+					}
+					if (background) {
+						SDL_FreeSurface(background);
+						background = nullptr;
+					}
 					background = IMG_Load("background.jpg");
 					if (background) {
 						bg_txt = SDL_CreateTextureFromSurface(renderer, background);
-						ThemeManager::Instance().ExtractAndApplyAutoTint(bg_txt, renderer);
+						SDL_FreeSurface(background);
+						background = nullptr;
+						if (bg_txt) {
+							ThemeManager::Instance().ExtractAndApplyAutoTint(bg_txt, renderer);
+						}
 					}
 					ThemeManager::Instance().ClearBgReloadRequest();
 				}

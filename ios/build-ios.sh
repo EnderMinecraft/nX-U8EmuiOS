@@ -62,13 +62,14 @@ echo "[iOS Build] Signing app bundle for TrollStore / LiveContainer..."
 if command -v ldid >/dev/null 2>&1; then
     ldid -S"${ROOT_DIR}/ios/entitlements.plist" "${APP_PATH}/CasioEmuMsvc"
 else
-    codesign --force --deep --sign - --entitlements "${ROOT_DIR}/ios/entitlements.plist" "${APP_PATH}" || true
+    codesign --force --deep --sign - --entitlements "${ROOT_DIR}/ios/entitlements.plist" "${APP_PATH}" || echo "[iOS Build] WARN: ad-hoc codesign with entitlements failed (expected without a matching team ID)"
 fi
 
 echo "[iOS Build] Packaging ${IPA_NAME}..."
 rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}/Payload"
 cp -R "${APP_PATH}" "${OUT_DIR}/Payload/nX-U8EmuiOS.app"
+rm -f "${BUILD_DIR}/${IPA_NAME}"
 (cd "${OUT_DIR}" && zip -qr "${BUILD_DIR}/${IPA_NAME}" Payload)
 
 echo "[iOS Build] Done: ${BUILD_DIR}/${IPA_NAME}"

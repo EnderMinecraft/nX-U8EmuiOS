@@ -1,16 +1,15 @@
 #pragma once
 
 #include <SDL.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace casioemu {
 	inline const char* PreferredAcceleratedRendererDriver() {
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#if TARGET_OS_IPHONE
+#if defined(__APPLE__) && TARGET_OS_IPHONE
 		return "metal";
-#endif
-#endif
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#elif defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 		return "opengles2";
 #else
 		return "opengl";

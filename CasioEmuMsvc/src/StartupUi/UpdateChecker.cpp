@@ -19,8 +19,8 @@
 
 namespace casioemu {
 namespace {
-constexpr const char* kApi = "https://api.github.com/repos/telecomadm1145/CasioEmuMsvc/releases?per_page=1";
-constexpr const char* kReleaseBase = "https://github.com/telecomadm1145/CasioEmuMsvc/releases/tag/";
+constexpr const char* kApi = "https://api.github.com/repos/EnderMinecraft/ios-port-casioemumsvc/releases?per_page=1";
+constexpr const char* kReleaseBase = "https://github.com/EnderMinecraft/ios-port-casioemumsvc/releases/tag/";
 constexpr const char* kCachePath = "update-check.json";
 constexpr auto kCacheLifetime = std::chrono::hours(1);
 constexpr std::size_t kMaxResponseSize = 1024 * 1024;

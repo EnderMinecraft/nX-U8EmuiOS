@@ -2190,7 +2190,7 @@ public:
 			windows3->push_back(new LicenseWindow());
 		}
 		if (ImGui::Button("CopyrightWatermark.VisitOfficialRepo"_lc)) {
-			SDL_OpenURL("https://github.com/telecomadm1145/CasioEmuMsvc");
+			SDL_OpenURL("https://github.com/EnderMinecraft/ios-port-casioemumsvc");
 		}
 		ImGui::Separator();
 		ImGui::TextWrapped(startup_copyright_warn);
